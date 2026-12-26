@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Mr. Bomber</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+  <meta name="description" content="The DOS party game for up to 8 players, in the browser. Play against friends and bots, on one screen or online.">
+  <meta name="theme-color" content="#160d24">
+  <meta property="og:title" content="Mr. Bomber">
+  <meta property="og:description" content="The DOS party game for up to 8 players, in the browser.">
+  <meta property="og:image" content="icons/icon-512.png">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="fonts/mrboom.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="gfx/pic.webp" as="image">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <main id="stage" hidden>
+    <canvas id="screen" width="640" height="400" aria-label="The game"></canvas>
+
+    <!-- Title, pause and lobby menu -->
+    <div id="menu" class="menu" hidden></div>
+
+    <!-- Lobby: buttons on the picture -->
+    <section id="lobby" class="lobby" aria-label="Lobby" hidden>
+      <div class="lobby-left">
+        <button class="key" id="join"><span>Join</span><kbd id="join-key"></kbd></button>
+        <button class="key" id="add-bot"><span>Add bot</span><kbd>B</kbd></button>
+        <button class="key" id="go-online"><span>Online</span></button>
+      </div>
+      <div class="lobby-right">
+        <div class="segments" id="team-mode" role="radiogroup" aria-label="Teams"></div>
+        <button class="key key-main" id="start"><span>Start</span><kbd>Enter</kbd></button>
+      </div>
+      <div id="boards"></div>
+    </section>
+
+    <button class="key key-main" id="continue" hidden></button>
+    <pre id="bot-view" hidden></pre>
+    <p id="toast" role="status"></p>
+  </main>
+
+  <nav id="rail" aria-label="Game buttons" hidden>
+    <button class="key" id="rail-pause" title="Pause (Esc)" aria-label="Pause"></button>
+    <button class="key" id="rail-online" title="Play online" aria-label="Play online" aria-controls="drawer"></button>
+    <button class="key" id="rail-commands" title="Commands" aria-label="Commands" aria-controls="drawer"></button>
+    <button class="key" id="rail-controls" title="Controls" aria-label="Controls" aria-controls="drawer"></button>
+    <button class="key" id="rail-sound" title="Sound" aria-label="Sound" aria-controls="drawer"></button>
+    <button class="key" id="rail-fullscreen" title="Full screen" aria-label="Full screen"></button>
+  </nav>
+
+  <aside id="drawer" aria-label="Panel" hidden>
+    <header>
+      <h2 id="drawer-title"></h2>
+      <button class="key key-small" id="drawer-close" aria-label="Close">x</button>
+    </header>
+    <div id="drawer-body"></div>
+  </aside>
+
+  <div id="invitation" role="alertdialog" aria-labelledby="invitation-text" hidden>
+    <p id="invitation-text"></p>
+    <button class="key key-main" id="invitation-yes">Join</button>
+    <button class="key" id="invitation-no">Not now</button>
+  </div>
+
+  <div id="touch" hidden>
+    <div id="pad" aria-label="Move">
+      <i data-dir="up"></i><i data-dir="left"></i><i data-dir="right"></i><i data-dir="down"></i>
+    </div>
+    <div id="fire">
+      <button class="key" id="touch-remote"><span>Remote</span></button>
+      <button class="key key-main" id="touch-bomb"><span>Bomb</span><small id="touch-bombs"></small></button>
+    </div>
+  </div>
+
+  <button id="splash">
+    <img src="gfx/pic.webp" alt="Mr. Boom" width="640" height="400">
+    <span id="splash-text">Loading</span>
+  </button>
+  <noscript>Mr. Bomber needs JavaScript.</noscript>
+</body>
+</html>

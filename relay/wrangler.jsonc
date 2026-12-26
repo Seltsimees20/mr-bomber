@@ -1,0 +1,16 @@
+// Settings of worker.js. The Deploy workflow gives it a name.
+{
+  "name": "mr-bomber-relay",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  // Only the game can reach it, it has no address of its own.
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "BOARDS", "class_name": "Board" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Board"] }]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "mr-bomber-web",
+  "version": "1.0.0",
+  "description": "Browser version of Mr. Bomber",
+  "license": "GPL-2.0-only",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "npx --yes wrangler@4.177.0 pages dev public",
+    "test": "node --test"
+  }
+}
