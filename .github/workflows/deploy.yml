@@ -1,0 +1,90 @@
+# Tests the game, then puts it online on Cloudflare Pages.
+# Runs on every push to main, and from the "Run workflow" button on the Actions tab.
+#
+# Needs two repository secrets: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+# README.md shows where to get them.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # The game will be at https://PROJECT.pages.dev
+  PROJECT: mr-bomber
+  WRANGLER: wrangler@4.177.0
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that the secrets are there
+        run: |
+          missing=""
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$missing" ]; then
+            echo "::error title=Secret missing::Add$missing under Settings > Secrets and variables > Actions, then run this again. README.md shows how."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Test
+        run: npm test
+
+      - name: Create the Pages project (first run only)
+        run: |
+          projects=$(npx --yes "$WRANGLER" pages project list --json)
+          if ! echo "$projects" | grep -q "\"$PROJECT\""; then
+            npx --yes "$WRANGLER" pages project create "$PROJECT" --production-branch=main
+          fi
+
+      # The game also works without the relay, so a problem here does not stop anything.
+      - name: Put the relay online
+        run: |
+          if npx --yes "$WRANGLER" deploy --config relay/wrangler.jsonc --name "$PROJECT-relay"; then
+            echo "RELAY=on" >> "$GITHUB_ENV"
+            # Connects the site (functions/relay.js) with it.
+            cat > wrangler.jsonc <<END
+          {
+            "name": "$PROJECT",
+            "pages_build_output_dir": "public",
+            "compatibility_date": "2026-06-01",
+            "durable_objects": {
+              "bindings": [
+                { "name": "ROOMS", "class_name": "Room", "script_name": "$PROJECT-relay" },
+                { "name": "BOARDS", "class_name": "Board", "script_name": "$PROJECT-relay" }
+              ]
+            }
+          }
+          END
+          else
+            echo "RELAY=off" >> "$GITHUB_ENV"
+            echo "::warning title=No relay::The game goes online without its relay. Most likely the token may not edit Workers: see 'If the relay is off' in README.md."
+          fi
+
+      - name: Publish
+        run: |
+          npx --yes "$WRANGLER" pages deploy public --project-name="$PROJECT" --branch=main
+          # Cloudflare adds letters to the address if somebody else has the name.
+          address=$(npx --yes "$WRANGLER" pages project list --json | grep -o "$PROJECT[a-z0-9-]*\.pages\.dev" | head -1)
+          {
+            echo "### The game is online: https://${address:-$PROJECT.pages.dev}"
+            echo "The relay is $RELAY."
+          } >> "$GITHUB_STEP_SUMMARY"
