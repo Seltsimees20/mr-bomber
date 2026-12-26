@@ -1,6 +1,8 @@
 // Draws a round and the game's letters. Port of AbstractGameScreen.Draw and
 // Sprite.Draw. All positions are in DOS pixels (320 x 200).
 
+import { SCALE } from './assets.js';
+
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789!.-:/()?';
 
 /** Colours of `drawText`: rows of the letter sheet. */
@@ -35,6 +37,28 @@ function drawSprite(ctx, assets, sprite) {
     sprite.x + Math.round(sprite.slideX) + 16 - (picture.width >> 1),
     sprite.y + Math.round(sprite.slideY) + 16 - picture.height,
   );
+}
+
+const SPEAKER = [
+  '...##....',
+  '..###..#.',
+  '#####.#.#',
+  '#####...#',
+  '#####.#.#',
+  '..###..#.',
+  '...##....',
+];
+
+/** Over the head of somebody who is talking in the voice chat. */
+export function drawTalking(ctx, sprite) {
+  const x = sprite.x + Math.round(sprite.slideX) + 12;
+  const y = sprite.y + Math.round(sprite.slideY) - 18;
+  for (const [color, grow] of [['#2a1840', 1], ['#7dff8a', 0]]) {
+    ctx.fillStyle = color;
+    SPEAKER.forEach((row, dy) => [...row].forEach((dot, dx) => {
+      if (dot === '#') ctx.fillRect((x + dx - grow) * SCALE, (y + dy - grow) * SCALE, (1 + 2 * grow) * SCALE, (1 + 2 * grow) * SCALE);
+    }));
+  }
 }
 
 function drawTime(ctx, assets, terrain) {

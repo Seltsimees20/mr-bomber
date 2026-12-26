@@ -29,7 +29,9 @@ This is a browser version of the Windows game [rinrab/mr-bomber](https://github.
 | No music | `-z` | **Sound**: volume of music and effects |
 | Change the keys | | **Controls** |
 | Full screen | | Full screen button |
-| Play with people on other computers | | **Online** |
+| Play with people on other computers | | A username on the first screen, then **Online** |
+| Talk to each other | | **Mic**, or hold `V`, in an online room |
+| Play without internet | | **Play offline** on the first screen |
 
 The old ways still work. Start flags go behind a `#` in the address, for example `https://mr-bomber.pages.dev/#-d --god -l 3`. The keys `F1` to `F5` have to be switched on once in **Commands**, because browsers use them too.
 
@@ -43,15 +45,34 @@ The old ways still work. Start flags go behind a `#` in the address, for example
 
 The original used `Ctrl` and `Shift` on both sides. In a browser `Ctrl`+`W` closes the tab, so the left player has other keys. **Controls → Original keys** brings the old ones back.
 
+## The first screen
+
+The game asks for a username when it opens, and remembers it for the next time. **Play** goes online with it.
+
+**Play offline** is right below. It needs no username and no internet, and the game then connects to nothing. The browser saves the whole game, music included, the first time you open the page. After that it opens without internet too, from the same address. To have it as an app, use **Install** in the address bar (Chrome, Edge) or **File → Add to Dock** (Safari on a Mac). If you want to go online later, use **Online → Go online**.
+
 ## Play online
 
-Open **Online** (the globe) and choose a username. Then there are three ways to play together:
+Open **Online** (the globe). There are three ways to play together:
 
 - **Invite a friend** by username. They get a message in their game and click **Join**.
 - **Copy invite link** and send it to them. Whoever opens it is in your room.
 - **Open room** puts your room in the list that everybody sees under **Online**.
 
 Whoever opened the room is the host: they choose the teams, add bots, start the match and have the commands. Up to 8 people play. Several of them can share a computer, and more can watch. If somebody drops out, a bot plays for them from the next round until they are back.
+
+### Voice chat
+
+In an online room there is a **Mic** button, in the lobby and next to the game. Click it once and the others hear you whenever you speak. Or hold `V` while you talk (**Controls** changes the key). The browser asks for permission the first time.
+
+- Whoever speaks has a green speaker over their player, and a green name.
+- **Online → Voice chat → Mute** silences somebody for you only.
+- The host decides who hears whom: **Everybody**, **Team** (in a match, only your own team) or **Off**.
+- **Sound → Voices** is the volume. You hear voices even when the game is muted.
+
+The microphone is off until you switch it on, and goes off when you leave the room. Nothing is recorded. The voices take the same way as the game, so they also work over the relay. With loudspeakers the others may hear the game through your microphone: headphones are better.
+
+### How the connection works
 
 The browsers connect directly to each other. Networks that do not allow that (some offices, schools and phone networks) go through the relay, a small program that is put online together with the game. The game changes to it by itself, also in the middle of a round.
 
@@ -120,6 +141,7 @@ npm test                             needs Node 20 or newer, installs nothing
 | `public/js/online.js` | Rooms: host, guests, invites |
 | `public/js/net/mail.js` | Usernames, and letters between them |
 | `public/js/net/link.js` | A connection between two browsers, direct or over the relay |
+| `public/js/net/voice.js` | Voice chat: microphone, compression, loudspeaker |
 | `public/js/net/rollback.js` | The same round on every computer, without waiting for the network |
 | `relay`, `functions` | The relay, runs on Cloudflare |
 | `public/js/ui.js`, `style.css` | All buttons and panels |
@@ -135,4 +157,4 @@ npm test                             needs Node 20 or newer, installs nothing
 - Graphics, sounds and music: Mr. Boom, from [Javanaise/mrboom-libretro](https://github.com/Javanaise/mrboom-libretro)
 - Label font: [Nunito](https://github.com/googlefonts/nunito), SIL Open Font License (`public/fonts/nunito-license.txt`)
 
-Changed in December 2026 for this version: the C# code was rewritten in JavaScript, the pictures were converted to WebP, the letters of the game became a font, and the buttons, panels, touch controls, key settings, offline mode and online play are new.
+Changed in December 2026 for this version: the C# code was rewritten in JavaScript, the pictures were converted to WebP, the letters of the game became a font, and the buttons, panels, touch controls, key settings, offline mode, online play and voice chat are new.

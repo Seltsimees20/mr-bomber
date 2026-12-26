@@ -51,6 +51,7 @@ const RAIL_ICONS = {
   play: '3 1 2 10 5 2 2 8 7 3 2 6 9 5 1 2',
   controls: '2 3 8 1 1 4 10 4 0 6 3 4 9 6 3 4',
   sound: '1 4 2 4 3 3 1 6 4 2 1 8 5 1 1 10 7 4 1 4 9 2 1 8',
+  mic: '4 0 4 7 2 5 1 3 9 5 1 3 3 8 6 1 5 9 2 2 3 11 6 1',
   muted: '1 4 2 4 3 3 1 6 4 2 1 8 5 1 1 10 7 4 1 1 8 5 1 2 9 4 1 1 7 7 1 1 9 7 1 1',
   online: '4 0 4 1 2 1 2 1 8 1 2 1 1 2 1 2 10 2 1 2 0 4 1 4 11 4 1 4 1 8 1 2 10 8 1 2 2 10 2 1 8 10 2 1 4 11 4 1 1 4 10 1 1 7 10 1 4 1 1 10 7 1 1 10',
   fullscreen: '1 1 4 2 1 1 2 4 7 1 4 2 9 1 2 4 1 9 4 2 1 7 2 4 7 9 4 2 9 7 2 4',
@@ -71,15 +72,19 @@ const KEY_NAMES = {
   Backslash: '\\', Minus: '-', Equal: '=', Backquote: '`', IntlBackslash: '<',
 };
 const ARROWS = { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' };
+/** The microphone, crossed out while it is off. */
+const micIcon = (on) => railIcon('mic').replace('</svg>', on ? '</svg>' : '<path fill="#d3222a" d="M0 1l1-1 11 11-1 1z"/></svg>');
+const VOICE_MODES = [['all', 'Everybody'], ['team', 'Team'], ['off', 'Off']];
+
 const PANELS = ['online', 'commands', 'controls', 'sound'];
 
 const NAME_STATES = {
-  empty: 'Choose a username. Friends invite you by it',
+  empty: 'You are playing offline. With a username, friends can invite you',
   invalid: '3 to 12 letters or digits',
   checking: 'Checking',
   mine: 'It is yours. Friends can invite you while this page is open',
   taken: 'Somebody is using this name right now. Try another one',
-  offline: 'No connection to the services that find players. Trying again',
+  offline: 'No connection to other players right now. Trying again',
 };
 const INVITE_STATES = {
   calling: 'Calling',
@@ -103,7 +108,10 @@ export class UI {
 
     game.onPanel = (name) => this.openPanel(name);
     game.online.say = (text) => this.toast(text);
-    game.online.changed = () => { this.onlineChanged = true; };
+    game.online.changed = () => {
+      this.onlineChanged = true;
+      this.nameChanged?.();
+    };
     this.onlineChanged = true;
     input.onKey = (e) => this.key(e);
     navigator.keyboard?.getLayoutMap?.().then((map) => {
@@ -117,6 +125,74 @@ export class UI {
     this.wireInvitation();
     this.wirePage();
     this.updateKeyNames();
+  }
+
+  /**
+   * The first screen. Resolves to true once the player has a username of their own,
+   * and to false for playing offline: then the game does not connect to anything.
+   */
+  welcome(room) {
+    const { settings, audio } = this;
+    const { online } = this.game;
+    const name = $('username');
+    const say = (text, state) => {
+      $('username-state').textContent = text;
+      $('username-state').dataset.state = state;
+    };
+    if (room) $('welcome-title').textContent = `${room.name} invites you. Choose a username`;
+    $('splash-text').textContent = 'Mr. Bomber';
+    $('welcome').hidden = false;
+    name.value = settings.username;
+
+    const network = () => {
+      const isOut = navigator.onLine === false;
+      $('play-offline').classList.toggle('key-main', isOut);
+      $('play-online').classList.toggle('key-main', !isOut);
+      say(isOut ? 'No internet right now. You can play offline' : '', '');
+    };
+    network();
+    addEventListener('online', network);
+    addEventListener('offline', network);
+    if (navigator.onLine === false) $('play-offline').focus();
+    else if (!matchMedia('(pointer: coarse)').matches) name.select();
+
+    return new Promise((resolve) => {
+      let asked = false;
+      const enter = (withOthers) => {
+        this.nameChanged = null;
+        removeEventListener('online', network);
+        removeEventListener('offline', network);
+        resolve(withOthers);
+      };
+      this.nameChanged = () => {
+        if (!asked) return;
+        const { state } = online.mailbox;
+        if (state === 'mine') enter(true);
+        else if (state === 'offline') say('No connection to other players right now. Trying again, or play offline', state);
+        else say(NAME_STATES[state], state);
+      };
+      name.addEventListener('input', () => {
+        asked = false;
+        network();
+      });
+      $('welcome').addEventListener('submit', (e) => {
+        e.preventDefault();
+        audio.unlock(); // now, because the browser allows it only during a click or key press
+        if (name.value.trim() === '') {
+          say('Type a name first, 3 to 12 letters or digits', 'invalid');
+          name.focus();
+          return;
+        }
+        asked = true;
+        online.setName(name.value);
+        this.nameChanged();
+      });
+      $('play-offline').addEventListener('click', () => {
+        audio.unlock();
+        online.goOffline();
+        enter(false);
+      });
+    });
   }
 
   show() {
@@ -253,6 +329,7 @@ export class UI {
     this.when('guest', online.isGuest, () => { if (this.panel === 'commands') this.refreshPanel(); });
     if (this.onlineChanged) this.syncOnline();
     this.syncPings();
+    this.syncVoices();
 
     const botView = settings.botView && game.terrain;
     this.when('botView', Boolean(botView), (on) => { $('bot-view').hidden = !on; });
@@ -305,6 +382,7 @@ export class UI {
     }
     $('rail-fullscreen').hidden = !document.fullscreenEnabled;
     $('rail-fullscreen').addEventListener('click', () => this.toggleFullscreen());
+    for (const id of ['rail-mic', 'lobby-mic']) $(id).addEventListener('click', () => game.online.voice.toggle());
     $('drawer-close').addEventListener('click', () => this.openPanel(null));
     this.game = game;
   }
@@ -413,7 +491,10 @@ export class UI {
         player.controller
           ? el('button', { class: 'control', title: 'Change controls', onclick: () => this.lobby?.changeController(i) }, this.controllerName(player.controller))
           : player.user
-            ? el('span', { class: 'control user', 'data-user': player.guest }, player.user)
+            ? el('button', {
+              class: 'control user', 'data-user': player.guest, 'aria-label': `Mute ${player.user}`,
+              onclick: () => online.voice.setMuted(player.guest, !online.voice.muted.has(player.guest)),
+            }, player.user)
             : el('span', { class: 'control bot' }, 'Computer'),
         lobby.mayRemove(i)
           ? el('button', { class: 'key remove', 'aria-label': `Remove ${player.name}`, onclick: () => this.lobby?.remove(i) }, 'x')
@@ -630,6 +711,7 @@ export class UI {
   }
 
   onlinePanel() {
+    const { settings } = this;
     const { online } = this.game;
     const input = (props) => el('input', {
       class: 'text', maxlength: NAME_MAX, spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off', ...props,
@@ -641,7 +723,7 @@ export class UI {
       },
     }, ...children);
 
-    const name = input({ value: online.me || this.settings.username, 'aria-label': 'Your username' });
+    const name = input({ value: online.me || settings.username, 'aria-label': 'Your username' });
     let typing;
     const claim = () => {
       clearTimeout(typing);
@@ -652,7 +734,7 @@ export class UI {
       clearTimeout(typing);
       typing = setTimeout(claim, 700);
     });
-    name.addEventListener('blur', claim);
+    name.addEventListener('blur', () => { if (name.value !== online.me && name.value !== settings.username) claim(); });
 
     const friend = input({ placeholder: 'Their username', 'aria-label': 'Username of a friend' });
     const invite = () => {
@@ -663,16 +745,18 @@ export class UI {
     this.online = {
       name,
       friend,
+      connect: el('button', { class: 'key' }, 'Go online'),
       nameState: el('p', { class: 'name-state', role: 'status' }),
       play: el('div', {}),
       invites: el('ul', { class: 'people' }),
       open: el('button', { class: 'key command', onclick: () => online.setOpen(!online.isOpen) },
         el('span', {}, 'Open room', el('small', {}, 'Anybody can find it in their list and join'))),
       people: el('div', {}),
+      voices: el('div', {}),
       rooms: el('div', {}),
       check: el('ul', { class: 'people' }),
     };
-    const { nameState, play, invites, open, people, rooms, check } = this.online;
+    const { connect, nameState, play, invites, open, people, voices, rooms, check } = this.online;
     this.online.host = el('div', {},
       el('h3', {}, 'Invite a friend'),
       form(invite, friend, el('button', { class: 'key' }, 'Invite')),
@@ -681,14 +765,24 @@ export class UI {
         el('button', { class: 'key command', onclick: () => this.copyLink() },
           el('span', {}, 'Copy invite link', el('small', {}, 'Whoever opens it is in your room'))),
         open));
-    for (const part of ['nameState', 'play', 'invites', 'people', 'rooms', 'check']) this.shown[part] = undefined;
+    for (const part of ['nameState', 'play', 'invites', 'people', 'voiceChat', 'rooms', 'check']) this.shown[part] = undefined;
     this.onlineChanged = true;
     return [
       el('h3', {}, 'Your username'),
-      form(claim, name),
-      nameState, play, this.online.host, people, rooms,
+      form(claim, name, connect),
+      nameState, play, this.online.host, people, voices, rooms,
       el('details', { ontoggle: () => { this.onlineChanged = true; } }, el('summary', {}, 'Connection check'), check),
     ];
+  }
+
+  /** Only we stop hearing them. */
+  muteButton({ key, name }) {
+    const { voice } = this.game.online;
+    const isMuted = voice.muted.has(key);
+    return el('button', {
+      class: 'key key-small mute', 'data-mute': key, 'aria-pressed': String(isMuted), 'aria-label': `${isMuted ? 'Unmute' : 'Mute'} ${name}`,
+      onclick: () => voice.setMuted(key, !isMuted),
+    }, isMuted ? 'Muted' : 'Mute');
   }
 
   async copyLink() {
@@ -718,10 +812,11 @@ export class UI {
     });
     if (this.panel !== 'online') return;
 
-    const { name, nameState, play, host, invites, open, people, rooms, check } = this.online;
+    const { name, connect, nameState, play, host, invites, open, people, voices, rooms, check } = this.online;
     const { state } = mailbox;
     const ready = state === 'mine' || role !== null;
     name.disabled = role !== null;
+    connect.hidden = state !== 'empty';
     this.when('nameState', online.wanted ? `Choose a username, and you are in the room of ${online.wanted.name}` : NAME_STATES[state], (text) => {
       nameState.textContent = text;
     });
@@ -744,15 +839,39 @@ export class UI {
     });
 
     const guests = [...online.guests.values()];
-    this.when('people', role === 'host' ? guests.map((g) => g.key + g.here).join() || 'nobody' : '', (text) => {
+    const muted = [...online.voice.muted].join();
+    this.when('people', role === 'host' ? guests.map((g) => g.key + g.here).join() + muted + online.voiceMode || 'nobody' : '', (text) => {
       people.replaceChildren(...(text ? [
         el('h3', {}, 'In your room'),
         guests.length
           ? el('ul', { class: 'people' }, ...guests.map((g) => el('li', {},
             el('b', {}, g.name), el('small', { 'data-user': g.key, class: 'link-state' }, 'Connecting'),
-            el('button', { class: 'key key-small', onclick: () => online.kick(g.key) }, 'Remove'))))
+            el('span', { class: 'buttons' },
+              online.voiceMode === 'off' ? '' : this.muteButton(g),
+              el('button', { class: 'key key-small', onclick: () => online.kick(g.key) }, 'Remove')))))
           : el('p', {}, 'Nobody yet. You can start and play against bots: friends come in when they are ready.'),
         el('div', { class: 'row' }, el('button', { class: 'key', onclick: () => online.leave() }, 'Close the room')),
+      ] : []));
+    });
+
+    const { voice, voiceMode } = online;
+    const others = role === 'guest' ? online.others : [];
+    const talk = { mode: voiceMode, others: others.map((p) => p.name), on: voice.isOn, muted: [...voice.muted], role };
+    this.when('voiceChat', role === 'host' || role === 'guest' ? JSON.stringify(talk) : '', (text) => {
+      const key = this.keyName(this.settings.talkKey);
+      voices.replaceChildren(...(text ? [
+        el('h3', {}, 'Voice chat'),
+        role === 'host' ? el('div', { class: 'segments', role: 'radiogroup', 'aria-label': 'Who hears whom' },
+          ...VOICE_MODES.map(([mode, name]) => el('button', {
+            role: 'radio', 'aria-checked': String(voiceMode === mode), onclick: () => online.setVoiceMode(mode),
+          }, name))) : '',
+        el('p', {}, {
+          all: `Click the microphone to talk, or hold ${key}. Everybody in the room hears you.`,
+          team: `Click the microphone to talk, or hold ${key}. During a match with teams, only your own team hears you.`,
+          off: role === 'host' ? 'Nobody can talk.' : `${online.host.name} has switched it off.`,
+        }[voiceMode]),
+        role === 'guest' && voiceMode !== 'off' && others.length
+          ? el('ul', { class: 'people' }, ...others.map((p) => el('li', {}, el('b', {}, p.name), this.muteButton(p)))) : '',
       ] : []));
     });
 
@@ -776,6 +895,46 @@ export class UI {
           check.replaceChildren(...lines.map(([service, text]) => el('li', {}, el('b', {}, service), el('small', {}, text))));
         });
       });
+    }
+  }
+
+  /** Voice chat: the microphone button, and who is talking. */
+  syncVoices() {
+    const { online } = this.game;
+    const { voice } = online;
+    this.when('voices', voice.active, (on) => {
+      $('rail-mic').hidden = !on;
+      this.layout();
+    });
+    this.when('lobbyMic', online.role === 'host' || online.isGuest, (inRoom) => { $('go-online').hidden = inRoom; });
+    $('lobby-mic').hidden = !voice.active;
+    this.when('mic', `${voice.isOn}${voice.isHeld}${this.settings.talkKey}`, () => {
+      const on = voice.isOn || voice.isHeld;
+      const label = `${voice.isOn ? 'Switch the microphone off' : 'Switch the microphone on'}, or hold ${this.keyName(this.settings.talkKey)} to talk`;
+      $('rail-mic').innerHTML = micIcon(on);
+      $('rail-mic').title = label;
+      $('rail-mic').setAttribute('aria-label', label);
+      for (const id of ['rail-mic', 'lobby-mic']) $(id).setAttribute('aria-pressed', String(on));
+      $('lobby-mic').firstChild.textContent = voice.isOn ? 'Mic on' : 'Mic';
+      $('lobby-mic').lastChild.textContent = this.keyName(this.settings.talkKey);
+    });
+    if (!voice.active) {
+      this.when('talking', '', () => { $('talking').hidden = true; });
+      return;
+    }
+
+    const weTalk = voice.isTalking('');
+    this.when('weTalk', weTalk, (on) => { for (const id of ['rail-mic', 'lobby-mic']) $(id).classList.toggle('talks', on); });
+    const talking = online.others.filter((p) => voice.isTalking(p.key) && !voice.muted.has(p.key));
+    this.when('talking', talking.map((p) => p.key).join(), () => {
+      $('talking').hidden = talking.length === 0;
+      $('talking').replaceChildren(...talking.map((p) => el('li', {}, p.name)));
+    });
+    // The boards of the lobby and the lists of the Online panel.
+    for (const node of document.querySelectorAll('.board .user, .mute')) {
+      const key = node.dataset.user ?? node.dataset.mute;
+      node.classList.toggle('talks', voice.isTalking(key) && !voice.muted.has(key));
+      node.classList.toggle('muted', voice.muted.has(key));
     }
   }
 
@@ -811,6 +970,8 @@ export class UI {
       },
     }, text);
     const pads = input.gamepads.filter((g) => g.pad);
+    const talk = el('button', { class: 'key', onclick: () => this.changeTalkKey(talk) },
+      input.isPlayerKey(settings.talkKey) ? 'None' : this.keyName(settings.talkKey));
 
     return [
       el('h3', {}, 'Keyboard 1'),
@@ -825,6 +986,9 @@ export class UI {
         el('dt', {}, 'Enter'), el('dd', {}, 'Start the match'),
         el('dt', {}, 'Esc or P'), el('dd', {}, 'Pause and menu'),
         el('dt', {}, 'B'), el('dd', {}, 'Add a bot in the lobby')),
+      el('h3', {}, 'Voice chat'),
+      el('p', {}, 'Hold this key in an online room to talk to the others:'),
+      el('div', { class: 'row' }, talk),
       el('h3', {}, 'Gamepads'),
       pads.length
         ? el('p', {}, ...pads.flatMap((g) => [`${g.name}: ${g.pad.id.replace(/\s*\(.*$/, '')}`, el('br')]))
@@ -868,6 +1032,21 @@ export class UI {
         }
         settings.keys[player][action] = [code];
       }
+      this.refreshButton();
+    };
+  }
+
+  changeTalkKey(button) {
+    this.refreshButton?.();
+    button.classList.add('down');
+    button.textContent = 'Press a key';
+    this.refreshButton = () => {
+      this.refreshButton = null;
+      this.input.capture = null;
+      this.keysChanged();
+    };
+    this.input.capture = (code) => {
+      if (code !== 'Escape') this.settings.talkKey = code;
       this.refreshButton();
     };
   }
@@ -916,6 +1095,7 @@ export class UI {
           settings[setting] = e.target.value / 100;
           output.textContent = e.target.value;
           audio.applyVolume();
+          this.game.online.voice.applyVolume();
           settings.save();
         },
         onchange: () => { if (sample) audio.play(sample); },
@@ -924,6 +1104,7 @@ export class UI {
     return [
       slider('music', 'Music'),
       slider('effects', 'Effects', 'bang'),
+      slider('voices', 'Voices'),
       el('div', { class: 'row' }, el('button', {
         class: 'key', 'aria-pressed': String(settings.muted),
         onclick: () => {
@@ -932,7 +1113,8 @@ export class UI {
           settings.save();
           this.refreshPanel();
         },
-      }, 'Mute everything')),
+      }, 'Mute the game')),
+      el('p', {}, 'Voices are the people in an online room. You hear them even when the game is muted.'),
     ];
   }
 

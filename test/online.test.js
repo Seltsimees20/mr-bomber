@@ -8,6 +8,8 @@ import { Human } from '../public/js/engine/player.js';
 import { Random } from '../public/js/engine/random.js';
 import { Terrain } from '../public/js/engine/terrain.js';
 import { Link } from '../public/js/net/link.js';
+import { PACKET, SAMPLES, VOICE, pack, unpack } from '../public/js/net/voice.js';
+import { Online } from '../public/js/online.js';
 import { Command, GuestSession, Hand, HostSession } from '../public/js/net/rollback.js';
 
 /** A round with players 0 to humans-1 and then bots. */
@@ -253,4 +255,46 @@ test('a connection changes from direct to the relay without losing a message', a
   assert.deepEqual(closed, ['lost', 'lost']);
   mock.timers.reset();
   mock.restoreAll();
+});
+
+test('a voice survives its small packets, and lost ones do not spoil the rest', () => {
+  // Something like a vowel: a tone with overtones that swells.
+  const all = Float32Array.from({ length: SAMPLES * 12 }, (_, i) => {
+    const t = i / 16000;
+    return 0.3 * Math.sin(2 * Math.PI * 3 * t) ** 2 * (Math.sin(2 * Math.PI * 180 * t) + 0.5 * Math.sin(2 * Math.PI * 720 * t) + 0.2 * Math.sin(2 * Math.PI * 2500 * t));
+  });
+  const state = { value: 0, step: 0 };
+  for (let n = 0; n < 12; n++) {
+    const sound = all.subarray(n * SAMPLES, (n + 1) * SAMPLES);
+    const packet = pack(sound, 65530 + n, state);
+    assert.equal(packet.byteLength, PACKET);
+    assert.equal(new DataView(packet).getUint8(0), VOICE);
+    if (n % 3 === 1) continue; // lost: the next one stands on its own
+    const back = unpack(packet);
+    assert.equal(back.number, (65530 + n) & 0xffff);
+    let noise = 0;
+    let signal = 0;
+    sound.forEach((s, i) => {
+      noise += (s - back.sound[i]) ** 2;
+      signal += s * s;
+    });
+    if (n > 0) assert.ok(10 * Math.log10(signal / noise) > 20, `packet ${n}: ${10 * Math.log10(signal / noise)} dB`);
+  }
+  // As loud as it gets, and rubbish.
+  unpack(pack(new Float32Array(SAMPLES).map((_, i) => (i % 9 < 4 ? 5 : -5)), 1, { value: 0, step: 88 }));
+  assert.ok(unpack(new Uint8Array(PACKET).fill(255).buffer).sound.every((s) => s >= -1 && s <= 1));
+});
+
+test('who hears whom', () => {
+  const round = (teamMode, ...teams) => ({ teamMode, teams: teams.map((keys) => ({ players: keys.map((who) => ({ who })) })) });
+  const hears = (voiceMode, r, a, b) => Online.prototype.hears.call({ voiceMode, round: r }, a, b);
+  const match = round(1, ['jaan', 'mari'], ['kati', null], ['jaan']);
+  assert.equal(hears('all', match, 'jaan', 'kati'), true);
+  assert.equal(hears('off', null, 'jaan', 'kati'), false);
+  assert.equal(hears('team', null, 'jaan', 'kati'), true); // in the lobby
+  assert.equal(hears('team', match, 'jaan', 'mari'), true);
+  assert.equal(hears('team', match, 'jaan', 'kati'), false);
+  assert.equal(hears('team', match, 'juri', 'jaan'), false); // only watches
+  assert.equal(hears('team', match, 'juri', 'bob'), true);
+  assert.equal(hears('team', round(0, ['jaan'], ['kati']), 'jaan', 'kati'), true); // no teams
 });

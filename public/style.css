@@ -252,7 +252,7 @@ button, input { font: inherit; color: inherit; }
 .board button.control { cursor: pointer; }
 .board button.control:hover { background: #fff; }
 .board .bot { border-color: transparent; }
-.board .user { overflow: hidden; border-color: transparent; background: rgb(255 255 255 / 0.55); text-overflow: ellipsis; }
+.board .user { cursor: pointer; overflow: hidden; border-color: transparent; background: rgb(255 255 255 / 0.55); text-overflow: ellipsis; }
 .board input:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
 .board input:disabled:hover { background: none; }
 .board .remove {
@@ -279,7 +279,8 @@ button, input { font: inherit; color: inherit; }
 }
 .compact .lobby-left, .compact .lobby-right { position: static; display: contents; }
 .compact #go-online { grid-column: 1 / -1; }
-.compact #team-mode { grid-column: 1 / -1; }
+.compact #lobby-mic { display: none; } /* the rail has it too */
+.compact #team-mode { grid-column: 1 / -1; min-height: 40px; }
 .compact #team-mode button { flex: 1; }
 .compact #start { grid-column: 1 / -1; order: 3; }
 .compact #boards { grid-column: 1 / -1; order: 4; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -300,14 +301,16 @@ button, input { font: inherit; color: inherit; }
 }
 #rail .key { width: 48px; height: 48px; padding-inline: 0; }
 #rail svg { width: 24px; height: 24px; fill: currentColor; shape-rendering: crispEdges; }
+.upright #rail .key { width: min(48px, 12.2vw); }
 .upright #rail { flex-direction: row; left: 12px; right: 12px; top: 8px; justify-content: space-between; }
 .docked #rail { right: 372px; }
 .tight .lobby-left { flex-direction: row; }
 .tight .lobby .key { min-height: 36px; padding-block: 3px calc(3px + var(--lift)); --lift: 4px; }
 .tight .lobby .segments button { min-height: 32px; }
+@media (max-width: 620px) { .tight .lobby .segments span { display: none; } }
 .tight .board .remove { right: -16px; top: -14px; width: 26px; min-height: 26px; padding: 0 0 3px; }
 .tight .board .control { min-height: 22px; padding-block: 0; }
-.tight #go-online, .docked #go-online { display: none; } /* the rail has it too */
+.tight #go-online, .docked #go-online, .tight #lobby-mic, .docked #lobby-mic { display: none; } /* the rail has it too */
 .tight #rail { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; top: 8px; }
 .tight #rail .key { width: 40px; height: 40px; min-height: 0; }
 
@@ -369,6 +372,35 @@ button, input { font: inherit; color: inherit; }
 .slider { display: grid; grid-template-columns: 70px 1fr 40px; align-items: center; gap: 12px; min-height: 48px; }
 .slider input { width: 100%; height: 32px; accent-color: var(--ember); }
 .slider output { text-align: right; }
+
+/* --- voice chat -------------------------------------------------------------- */
+
+.key.talks, .key.talks[aria-pressed="true"] { --face: #58d264; --lip: #2b8a3a; }
+.board .user.talks { background: #58d264; color: var(--ink); }
+.board .user.muted { text-decoration: line-through; opacity: 0.6; }
+.key.mute[aria-pressed="true"] { --face: #c4c6d9; --lip: var(--key-lip); }
+.buttons { display: flex; gap: 10px; }
+.people li > .buttons { grid-area: 1 / 2 / span 2; }
+#talking {
+  position: absolute;
+  left: calc(5 * var(--u));
+  bottom: calc(5 * var(--u));
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+#talking li {
+  justify-self: start;
+  padding: 3px 11px;
+  border-radius: 6px;
+  background: #58d264;
+  box-shadow: 0 0 0 3px var(--ink);
+  color: var(--ink);
+  font-weight: 900;
+}
 
 /* --- online ------------------------------------------------------------------ */
 
@@ -479,13 +511,10 @@ button, input { font: inherit; color: inherit; }
   display: grid;
   place-content: center;
   justify-items: center;
-  padding: 0;
-  border: 0;
   background: #000;
-  cursor: pointer;
 }
 #splash img { grid-area: 1 / 1; width: min(100vw, 160vh); height: auto; aspect-ratio: 1.6; image-rendering: pixelated; }
-#splash span {
+#splash > span {
   grid-area: 1 / 1;
   align-self: end;
   /* Covers a line of the old picture that no longer holds ("network where available"). */
@@ -494,6 +523,40 @@ button, input { font: inherit; color: inherit; }
   padding: min(1.6vw, 2.6vh) 12px;
   background: #000;
   font: 16px/1 "Mr Boom", monospace;
+  text-align: center;
 }
-#splash:focus-visible { outline: none; }
-@media (min-width: 900px) { #splash span { font-size: 24px; } }
+@media (min-width: 900px) { #splash > span { font-size: 24px; } }
+#welcome {
+  grid-area: 1 / 1;
+  align-self: end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  width: min(94vw, max(430px, min(46vw, 73vh))); /* never narrower than the line of the picture below it */
+  margin-bottom: 14px;
+  padding: 14px 18px 18px;
+  border-radius: 10px;
+  background: var(--raspberry);
+  box-shadow: 0 0 0 4px var(--ink), 0 0 0 7px var(--ember);
+}
+#welcome label { font-size: 18px; font-weight: 900; }
+.welcome-row { display: flex; gap: 12px; }
+#play-online { min-width: 96px; font-size: 18px; }
+#username-state { min-height: 1.35em; margin: 0; font-weight: 700; text-wrap: balance; }
+#play-offline small { display: block; margin-top: 2px; font-size: 13px; font-weight: 700; }
+/* Upright: below the picture, where the keyboard of a phone leaves it in view. */
+@media (max-aspect-ratio: 11/10) {
+  #splash { align-content: start; padding-top: 6vh; gap: 22px; }
+  #welcome { grid-area: 2 / 1; align-self: start; margin: 0; }
+}
+@media (min-width: 1500px) and (min-height: 860px) {
+  #welcome { gap: 14px; padding: 20px 26px 26px; font-size: 19px; }
+  #welcome label, #welcome .text, #play-online { font-size: 23px; }
+  #welcome .key, #welcome .text { min-height: 56px; }
+  #play-offline small { font-size: 16px; }
+}
+/* A phone on its side. */
+@media (max-height: 420px) {
+  #welcome { gap: 7px; margin-bottom: 11px; padding: 9px 14px 12px; }
+  #welcome .key, #welcome .text { min-height: 40px; }
+}

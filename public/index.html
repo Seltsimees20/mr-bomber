@@ -30,6 +30,7 @@
         <button class="key" id="join"><span>Join</span><kbd id="join-key"></kbd></button>
         <button class="key" id="add-bot"><span>Add bot</span><kbd>B</kbd></button>
         <button class="key" id="go-online"><span>Online</span></button>
+        <button class="key" id="lobby-mic" hidden><span>Mic</span><kbd class="talk-key"></kbd></button>
       </div>
       <div class="lobby-right">
         <div class="segments" id="team-mode" role="radiogroup" aria-label="Teams"></div>
@@ -40,12 +41,14 @@
 
     <button class="key key-main" id="continue" hidden></button>
     <pre id="bot-view" hidden></pre>
+    <ul id="talking" aria-label="Talking" hidden></ul>
     <p id="toast" role="status"></p>
   </main>
 
   <nav id="rail" aria-label="Game buttons" hidden>
     <button class="key" id="rail-pause" title="Pause (Esc)" aria-label="Pause"></button>
     <button class="key" id="rail-online" title="Play online" aria-label="Play online" aria-controls="drawer"></button>
+    <button class="key" id="rail-mic" aria-pressed="false" hidden></button>
     <button class="key" id="rail-commands" title="Commands" aria-label="Commands" aria-controls="drawer"></button>
     <button class="key" id="rail-controls" title="Controls" aria-label="Controls" aria-controls="drawer"></button>
     <button class="key" id="rail-sound" title="Sound" aria-label="Sound" aria-controls="drawer"></button>
@@ -76,10 +79,20 @@
     </div>
   </div>
 
-  <button id="splash">
+  <!-- The first screen: a username, or no connection at all -->
+  <section id="splash" aria-label="Start">
     <img src="gfx/pic.webp" alt="Mr. Boom" width="640" height="400">
-    <span id="splash-text">Loading</span>
-  </button>
+    <span id="splash-text" role="status">Loading</span>
+    <form id="welcome" hidden>
+      <label id="welcome-title" for="username">Choose a username</label>
+      <div class="welcome-row">
+        <input class="text" id="username" maxlength="12" spellcheck="false" autocomplete="off" autocapitalize="off" enterkeyhint="go">
+        <button class="key key-main" id="play-online">Play</button>
+      </div>
+      <p id="username-state" role="status"></p>
+      <button type="button" class="key" id="play-offline"><span>Play offline<small id="offline-hint">With bots and friends on one screen</small></span></button>
+    </form>
+  </section>
   <noscript>Mr. Bomber needs JavaScript.</noscript>
 </body>
 </html>

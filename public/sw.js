@@ -22,12 +22,17 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   // The first visit loads its files before this worker exists. The page sends
   // the list, so they are saved too.
-  event.waitUntil(Promise.all(event.data.map(async (url) => {
-    const cache = await caches.open(ASSET.test(url) ? ASSETS : CODE);
-    if (await cache.match(url)) return;
-    const response = await fetch(url);
-    if (response.ok) await cache.put(url, response);
-  })));
+  event.waitUntil((async () => {
+    const saved = await Promise.all(event.data.map(async (url) => {
+      const cache = await caches.open(ASSET.test(url) ? ASSETS : CODE);
+      if (await cache.match(url)) return true;
+      const response = await fetch(url).catch(() => null);
+      if (!response?.ok) return false;
+      await cache.put(url, response);
+      return true;
+    }));
+    event.ports[0]?.postMessage(saved.every(Boolean));
+  })());
 });
 
 self.addEventListener('fetch', (event) => {

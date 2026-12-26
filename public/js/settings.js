@@ -33,6 +33,9 @@ const REMEMBERED = {
   music: 0.6,
   effects: 0.8,
   muted: false,
+  voices: 0.7, // how loud people in an online room are. Not part of `muted`
+  voiceMode: 'all', // who hears whom in our own room: 'all', 'team' or 'off'
+  talkKey: 'KeyV', // hold it to talk
   commandKeys: false, // F1 to F5
 };
 

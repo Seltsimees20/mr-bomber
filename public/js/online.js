@@ -15,7 +15,9 @@ import { DrawScreen, LobbyScreen, MAX_PLAYERS, MatchScreen, ResultScreen, Victor
 import { Link } from './net/link.js';
 import { Mailbox, cleanName, isValidName, randomId } from './net/mail.js';
 import { GuestSession, Hand, HostSession } from './net/rollback.js';
-import { TextColor, drawText } from './render.js';
+import { PACKET, VOICE, Voice } from './net/voice.js';
+import { TextColor, drawTalking, drawText } from './render.js';
+import { TeamMode } from './settings.js';
 
 /** Raise this when an old and a new version can no longer play together. */
 const VERSION = 1;
@@ -79,6 +81,11 @@ export class OnlineMatchScreen extends MatchScreen {
 
   draw(ctx) {
     super.draw(ctx);
+    const { online } = this.game;
+    this.round.teams.flatMap((team) => team.players).forEach((p, number) => {
+      const figure = this.terrain.players[number];
+      if (p.who && figure.isAlive && online.isTalking(p.who)) drawTalking(ctx, figure);
+    });
     // Which one are you?
     if (this.tick > 240 || this.tick % 40 > 28) return;
     for (const { number, name } of this.round.mine) {
@@ -114,6 +121,14 @@ export class Online {
     this.invitations = new Map(); // key -> { name, code, id }
     this.rooms = new Map(); // open rooms of others: key -> { name, code, players, playing, seen }
     this.browsing = false;
+    this.people = new Map(); // guest: number for voice packets -> { key, name }
+    this.hostVoiceMode = 'off'; // guest: what the host has chosen
+    this.voice = new Voice({
+      settings: game.settings,
+      send: (packet) => this.talk(packet),
+      say: (text) => this.say(text),
+      changed: () => this.changed(),
+    });
 
     this.mailbox = new Mailbox(() => this.mailChanged(), (from, letter) => this.mail(from, letter));
     setInterval(() => this.pulse(), SHOUT_EVERY);
@@ -142,6 +157,80 @@ export class Online {
     return this.isGuest || (this.hosting && [...this.guests.values()].some((g) => g.here));
   }
 
+  // --- voice chat -------------------------------------------------------------------
+
+  get voiceMode() {
+    return this.isGuest ? this.hostVoiceMode : this.game.settings.voiceMode;
+  }
+
+  /** Only teams that play together have something to say to each other alone. */
+  hears(speaker, listener) {
+    const { round } = this;
+    if (this.voiceMode === 'off') return false;
+    if (this.voiceMode !== 'team' || !round || round.teamMode === TeamMode.Off) return true;
+    const teams = (key) => round.teams.flatMap((team, i) => (team.players.some((p) => p.who === key) ? [i] : []));
+    const theirs = teams(speaker);
+    const ours = teams(listener);
+    // People who only watch are among themselves.
+    return theirs.length === 0 ? ours.length === 0 : theirs.some((team) => ours.includes(team));
+  }
+
+  isTalking(key) {
+    return this.voice.isTalking(key === keyOf(this.me) ? '' : key);
+  }
+
+  /** Everybody else in the room: { key, name, link (only the host has all of them) } */
+  get others() {
+    if (this.hosting) return [...this.guests.values()].filter((g) => g.here);
+    return [...this.people.values()].filter((p) => p.key !== keyOf(this.me));
+  }
+
+  /** What we say. */
+  talk(packet) {
+    if (this.isGuest) this.host.link.sendFast(packet);
+    else if (this.hosting) this.spread(0, keyOf(this.me), packet);
+  }
+
+  /** The host passes on what somebody says to everybody who may hear it. */
+  spread(number, speaker, packet) {
+    new DataView(packet).setUint8(1, number);
+    for (const guest of this.guests.values()) {
+      if (guest.here && guest.key !== speaker && this.hears(speaker, guest.key)) guest.link.sendFast(packet);
+    }
+  }
+
+  /** A packet of the game or a voice. */
+  receive(from, data) {
+    if (new DataView(data).getUint8(0) !== VOICE) {
+      this.round?.session.receive(...(from ? [from.key, data] : [data]));
+      return;
+    }
+    if (data.byteLength !== PACKET) return;
+    if (from) {
+      // A voice is 25 packets a second. Nobody needs to flood the others.
+      const now = performance.now();
+      from.allowance = Math.min(50, from.allowance + (now - from.counted) * 0.035) - 1;
+      from.counted = now;
+      if (from.allowance < 0) {
+        from.allowance = 0;
+        return;
+      }
+      this.spread(from.number, from.key, data);
+      if (this.hears(from.key, keyOf(this.me))) this.voice.play(from.number, from.key, data);
+      return;
+    }
+    const number = new DataView(data).getUint8(1);
+    const person = this.people.get(number);
+    if (person) this.voice.play(number, person.key, data);
+  }
+
+  setVoiceMode(mode) {
+    const { settings } = this.game;
+    settings.voiceMode = mode;
+    settings.save();
+    this.changed();
+  }
+
   // --- names and letters ------------------------------------------------------
 
   setName(name) {
@@ -151,7 +240,20 @@ export class Online {
     settings.save();
   }
 
+  /** No username, no connections. The name is remembered for the next time. */
+  goOffline() {
+    this.leave();
+    this.mailbox.claim('');
+  }
+
   mailChanged() {
+    const { state } = this.mailbox;
+    if (state === 'mine') this.hasName = true;
+    else if (state === 'taken' && this.hasName) {
+      // Rare: two people took it at the same moment, and the other one was first.
+      this.hasName = false;
+      this.say(`Somebody else is using the name ${this.me}. Choose another one under Online`);
+    }
     if (this.wanted) this.goOn();
     this.changed();
   }
@@ -290,12 +392,15 @@ export class Online {
     if (this.guests.has(key)) this.gone(this.guests.get(key), ''); // back after reloading the page
     if (this.guests.size >= MAX_PLAYERS) return no('full');
 
-    const guest = { key, name, id, here: false, link: null };
+    let number = 1; // for voice packets
+    while ([...this.guests.values()].some((g) => g.number === number)) number++;
+    this.voice.forget(number);
+    const guest = { key, name, id, number, here: false, link: null, allowance: 50, counted: 0 };
     guest.link = new Link(false, id, {
       onSignal: (signal) => this.mailbox.send(name, { t: 'rtc', id, s: signal }),
       onOpen: () => this.welcome(guest),
       onMessage: (message) => this.hear(guest, message),
-      onFast: (data) => this.round?.session.receive(key, data),
+      onFast: (data) => this.receive(guest, data),
       onClose: () => this.gone(guest, guest.here ? `${name} has left` : ''),
     });
     this.guests.set(key, guest);
@@ -374,6 +479,8 @@ export class Online {
     return {
       t: 'lobby',
       teamMode: settings.teamMode,
+      voice: settings.voiceMode,
+      people: [{ number: 0, name: this.me }, ...this.others.map(({ number, name }) => ({ number, name }))],
       players: roster.map((p) => ({
         name: p.name, seat: p.seat ?? 0, who: p.controller ? keyOf(this.me) : p.guest ?? null, user: p.controller ? this.me : p.user,
       })),
@@ -382,6 +489,9 @@ export class Online {
 
   /** Every frame. */
   update() {
+    const inRoom = this.hosting || this.isGuest;
+    this.voice.setActive(inRoom && this.voiceMode !== 'off');
+    if (inRoom) this.voice.press(this.game.input.talkDown, performance.now());
     if (!this.hosting) return;
     const state = this.lobbyState();
     const text = JSON.stringify(state);
@@ -463,7 +573,7 @@ export class Online {
       },
       onOpen: () => { if (current()) this.arrive(); },
       onMessage: (message) => { if (current()) this.obey(message); },
-      onFast: (data) => { if (current()) this.round?.session.receive(data); },
+      onFast: (data) => { if (current()) this.receive(null, data); },
       onClose: (why) => { if (current()) this.leave(why === 'closed' ? 'left' : why); },
     });
     this.changed();
@@ -506,6 +616,7 @@ export class Online {
     switch (message.t) {
       case 'lobby':
         this.hostTeamMode = message.teamMode;
+        this.setPeople(message);
         game.roster = message.players.map((p) => {
           const own = p.who === keyOf(this.me) && this.seats.get(p.seat);
           if (own) own.name = p.name;
@@ -550,6 +661,14 @@ export class Online {
     this.changed();
   }
 
+  setPeople({ people = [], voice = 'off' }) {
+    if (this.hostVoiceMode !== voice && this.voice.isOn && voice === 'off') this.say(`${this.host.name} has switched voice chat off`);
+    this.hostVoiceMode = voice;
+    const before = this.people;
+    this.people = new Map(people.map(({ number, name }) => [number, { key: keyOf(name), name }]));
+    for (const [number, { key }] of this.people) if (before.get(number)?.key !== key) this.voice.forget(number);
+  }
+
   /**
    * Ends whatever is going on with others: closes our own room, or leaves somebody else's.
    * `why` is shown to the player.
@@ -563,6 +682,9 @@ export class Online {
     this.isOpen = false;
     this.guests.clear();
     this.invites.clear();
+    this.people.clear();
+    this.hostVoiceMode = 'off';
+    this.voice.setActive(false);
     this.round = null;
     this.lastLobby = '';
     if (role === 'guest') {

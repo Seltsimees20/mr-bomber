@@ -73,7 +73,7 @@ class SystemKeys extends Controller {
 
   read() {
     const { input } = this;
-    const down = (code) => input.isDown(code) && !input.isPlayerKey(code);
+    const down = (code) => input.isDown(code) && !input.isPlayerKey(code) && code !== input.settings.talkKey;
     let state = 0;
     if (down('Enter') || down('NumpadEnter')) state |= Key.start;
     if (down('Escape')) state |= Key.menu | Key.back;
@@ -201,8 +201,15 @@ export class Input {
     return this.down.has(code) || this.tapped.has(code);
   }
 
+  /** Talking to the others is not "press any key". */
   get anyDown() {
-    return this.down.size > 0 || this.tapped.size > 0;
+    return [...this.down, ...this.tapped].some((code) => code !== this.settings.talkKey);
+  }
+
+  /** Is the key for talking in an online room down? */
+  get talkDown() {
+    const { talkKey } = this.settings;
+    return this.isDown(talkKey) && !this.isPlayerKey(talkKey);
   }
 
   isPlayerKey(code) {

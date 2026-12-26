@@ -1,4 +1,4 @@
-import { Audio } from './audio.js';
+import { Audio, SONGS } from './audio.js';
 import { loadAssets } from './assets.js';
 import { Game } from './game.js';
 import { Input } from './input.js';
@@ -80,20 +80,6 @@ function roomFromLink() {
   }
 }
 
-/** The first click also allows the browser to play sound. */
-function waitForPlayer() {
-  return new Promise((resolve) => {
-    const go = (e) => {
-      if (e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey)) return;
-      removeEventListener('keydown', go, true);
-      splash.removeEventListener('click', go);
-      resolve();
-    };
-    addEventListener('keydown', go, true);
-    splash.addEventListener('click', go);
-  });
-}
-
 async function start() {
   const sounds = audio.load();
   const assets = await loadAssets((part) => {
@@ -104,26 +90,33 @@ async function start() {
   const game = new Game({ assets, audio, input, settings });
   game.online = new Online(game);
   const ui = new UI({ game, assets, audio, input, settings });
-  splashText.textContent = matchMedia('(pointer: coarse)').matches ? 'Tap to play' : 'Press any key';
-  await waitForPlayer();
+  window.mrBomber = { game, input, settings, audio, ui }; // for the tests and the curious
+
+  // Whoever has opened the page once can play without internet from then on.
+  sounds.then(saveForOffline).then((saved) => {
+    if (saved) document.getElementById('offline-hint').textContent = 'Saved on this device, works without internet';
+  }).catch(() => {}); // the game works without it
+
+  const room = roomFromLink();
+  const withOthers = await ui.welcome(room);
 
   audio.unlock();
-  for (const type of ['pointerup', 'keydown', 'touchend']) addEventListener(type, () => audio.unlock());
+  for (const type of ['pointerup', 'keydown', 'touchend']) {
+    addEventListener(type, () => {
+      audio.unlock();
+      game.online.voice.unlock();
+    });
+  }
   splash.remove();
   input.releaseAll();
   game.openTitle();
   ui.show();
   run(game, ui);
-  if (settings.username) game.online.setName(settings.username);
-  const room = roomFromLink();
-  if (room) game.online.join(room.name, room.code);
+  if (room && withOthers) game.online.join(room.name, room.code);
   addEventListener('hashchange', () => {
     const next = roomFromLink();
     if (next) game.online.join(next.name, next.code);
   });
-  window.mrBomber = { game, input, settings, audio, ui }; // for the tests and the curious
-  await sounds;
-  saveForOffline().catch(() => {}); // the game works without it
 }
 
 start().catch((error) => {
@@ -131,11 +124,18 @@ start().catch((error) => {
   splashText.textContent = 'Could not load the game. Reload the page to try again.';
 });
 
-/** Saves the game for playing without internet. */
+/** Saves the whole game for playing without internet. Resolves to true once it is all there. */
 async function saveForOffline() {
-  if (!('serviceWorker' in navigator) || !isSecureContext) return;
+  if (!('serviceWorker' in navigator) || !isSecureContext) return false;
   await navigator.serviceWorker.register('sw.js');
   const { active } = await navigator.serviceWorker.ready;
-  const files = performance.getEntriesByType('resource').map((entry) => entry.name);
-  active.postMessage([location.href.split('#')[0], ...files.filter((url) => url.startsWith(location.origin))]);
+  const loaded = performance.getEntriesByType('resource').map((entry) => entry.name);
+  const later = [
+    ...SONGS.map((song) => `music/${song}.mp3`), 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+  ].map((file) => new URL(file, document.baseURI).href);
+  const files = [location.href.split('#')[0], ...loaded, ...later]
+    .filter((url) => url.startsWith(location.origin) && !url.endsWith('/relay'));
+  const { port1, port2 } = new MessageChannel();
+  active.postMessage([...new Set(files)], [port2]);
+  return new Promise((resolve) => { port1.onmessage = (e) => resolve(e.data); });
 }
