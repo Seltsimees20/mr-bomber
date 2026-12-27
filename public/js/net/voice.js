@@ -122,16 +122,17 @@ function audioThread(RATE, SAMPLES) {
         this.port.postMessage(this.sound);
         this.count = 0;
       };
+      this.port.onmessage = () => { this.isClosed = true; };
     }
 
     process([channels]) {
-      if (channels.length === 0) return true;
+      if (channels.length === 0) return !this.isClosed;
       for (let i = 0; i < channels[0].length; i++) {
         let sum = 0;
         for (const channel of channels) sum += channel[i];
         this.resampler.feed(sum / channels.length, this.keep);
       }
-      return true;
+      return !this.isClosed;
     }
   });
 
@@ -205,6 +206,11 @@ const TALKING = 250;
 /** A short press of the key, on the way to a secret word, does not ask for the microphone. */
 const PRESS = 250;
 
+const MICROPHONE_ERRORS = {
+  NotAllowedError: 'The browser does not let the game use the microphone. Allow it next to the address, then try again',
+  NotFoundError: 'No microphone found',
+};
+
 export class Voice {
   /**
    * send(packet) takes what we say. say(text) shows a line to the player. `changed`: the
@@ -218,16 +224,21 @@ export class Voice {
     this.isHeld = false; // the key
     this.heldSince = 0;
     this.active = false; // in a room where people may talk
+    this.testing = false; // from the Sound panel, also without a room. Nobody hears it
+    this.level = 0; // how loud the microphone is
+    this.loudAt = -Infinity; // when it was last loud enough for the others to hear it
+    this.choices = 0; // how often we have changed the microphone
     this.asking = false;
     this.muted = new Set(); // people we do not want to hear
     this.talked = new Map(); // key -> when their last packet came. '' is us
     this.numbers = new Map(); // speaker -> number of their last packet
     this.before = [];
+    this.number = 0; // of our next packet. Never starts over: the others would take it for an old one
     this.reset();
   }
 
   reset() {
-    this.number = 0;
+    this.level = 0;
     this.state = { value: 0, step: 0 };
     this.noise = 0.01;
     this.hold = 0;
@@ -244,21 +255,31 @@ export class Voice {
   stop() {
     this.isOn = false;
     this.isHeld = false;
+    this.talked.clear();
+    this.numbers.clear();
+    if (!this.testing) {
+      this.close();
+      this.context?.suspend().catch(() => {});
+    }
+    this.changed();
+  }
+
+  /** Lets go of the microphone. */
+  close() {
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = null;
     this.source?.disconnect();
     this.source = null;
+    this.ear?.port.postMessage('close');
+    this.ear?.disconnect();
+    this.ear = null;
     this.before = [];
-    this.talked.clear();
-    this.numbers.clear();
     this.reset();
-    this.context?.suspend().catch(() => {});
-    this.changed();
   }
 
   /** Browsers allow sound only after a click or key press, so this is called on every one. */
   unlock() {
-    if (!this.active) return;
+    if (!this.active && !this.testing) return;
     if (this.context) {
       if (this.context.state !== 'running') this.context.resume().catch(() => {});
       return;
@@ -314,6 +335,75 @@ export class Voice {
     else if (!this.asking && now - this.heldSince > PRESS) this.listen();
   }
 
+  // --- which microphone ---
+
+  /** All that are there: [{ id, name }]. null: the browser tells them only once we may listen. */
+  async microphones() {
+    const devices = await navigator.mediaDevices?.enumerateDevices?.().catch(() => []) ?? [];
+    const inputs = devices.filter((d) => d.kind === 'audioinput');
+    if (inputs.some((d) => !d.label)) return null;
+    return inputs
+      // Chrome has the one that the computer uses twice, the second time under these ids.
+      .filter((d) => !['default', 'communications'].includes(d.deviceId))
+      .map((d) => ({ id: d.deviceId, name: d.label.replace(/ \([0-9a-f]{4}:[0-9a-f]{4}\)$/, '') }));
+  }
+
+  /** '' is the one the computer uses. Changes at once if we are talking. */
+  async choose({ id, name }) {
+    this.settings.microphone = id;
+    this.settings.microphoneName = name;
+    this.settings.save();
+    this.choices++;
+    if (this.stream) {
+      this.close();
+      if (!(await this.listen())) {
+        this.isOn = false;
+        this.testing = false;
+      }
+    }
+    this.changed();
+  }
+
+  /** Listens to show how loud it is, without sending anything. */
+  async test(on) {
+    if (on === this.testing) return;
+    this.testing = on;
+    if (on) {
+      this.openedForTest = !this.stream;
+      this.changed();
+      if (!(await this.listen())) this.testing = false;
+    }
+    if (!this.testing && this.openedForTest && !this.isOn && !this.isHeld) {
+      this.close();
+      if (!this.active) this.context?.suspend().catch(() => {});
+    }
+    this.changed();
+  }
+
+  async open() {
+    const get = (id) => navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(id && { deviceId: { exact: id } }) },
+    });
+    const { settings } = this;
+    if (!settings.microphone) return get();
+    try {
+      return await get(settings.microphone);
+    } catch (error) {
+      if (!['OverconstrainedError', 'NotFoundError'].includes(error.name)) throw error;
+    }
+    // Not there. Some browsers give new ids now and then, so look for the name.
+    const stream = await get();
+    const same = (await this.microphones())?.find((m) => m.name === settings.microphoneName);
+    if (!same) {
+      this.say(`${settings.microphoneName} is not connected. Using the default microphone`);
+      return stream;
+    }
+    stream.getTracks().forEach((track) => track.stop());
+    settings.microphone = same.id;
+    settings.save();
+    return get(same.id);
+  }
+
   /** Asks for the microphone, if that has not happened yet. */
   async listen() {
     if (this.stream) return true;
@@ -325,33 +415,36 @@ export class Voice {
     }
     this.asking = true;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
+      let stream;
+      let choice;
+      do { // again if another one was picked while the browser was busy with this one
+        stream?.getTracks().forEach((track) => track.stop());
+        choice = this.choices;
+        stream = await this.open();
+      } while (choice !== this.choices);
       await this.ready;
-      if (!this.active) {
+      if (!this.active && !this.testing) {
         stream.getTracks().forEach((track) => track.stop());
         return false;
       }
       this.stream = stream;
       const ear = new AudioWorkletNode(this.context, 'ear', { numberOfOutputs: 1 });
+      this.ear = ear;
       ear.port.onmessage = ({ data }) => this.hear(data);
       this.source = this.context.createMediaStreamSource(stream);
       this.source.connect(ear);
       ear.connect(this.context.destination); // silent, but some browsers only run what leads somewhere
       stream.getAudioTracks()[0].addEventListener('ended', () => {
         if (this.stream !== stream) return;
-        this.stream = null;
+        this.close();
         this.isOn = false;
+        this.testing = false;
         this.say('The microphone is gone');
         this.changed();
       });
       return true;
     } catch (error) {
-      this.say({
-        NotAllowedError: 'The browser does not let the game use the microphone. Allow it next to the address, then try again',
-        NotFoundError: 'No microphone found',
-      }[error.name] ?? 'Could not switch on the microphone. Maybe another program is using it');
+      this.say(MICROPHONE_ERRORS[error.name] ?? 'Could not switch on the microphone. Maybe another program is using it');
       return false;
     } finally {
       this.asking = false;
@@ -366,9 +459,13 @@ export class Voice {
     // The noise of the room: follows quiet moments at once and loud ones very slowly.
     this.noise = level < this.noise ? level * 0.3 + this.noise * 0.7 : Math.min(0.05, this.noise * 1.004 + 0.00001);
 
+    this.level = Math.max(level, this.level * 0.8);
+    const isLoud = level > Math.max(QUIETEST, this.noise * 2.5);
+    if (isLoud) this.loudAt = performance.now();
+
     if (this.isHeld) this.hold = 3;
     else if (!this.isOn) this.hold = Math.min(this.hold, 0);
-    else if (level > Math.max(QUIETEST, this.noise * 2.5)) this.hold = HOLD;
+    else if (isLoud) this.hold = HOLD;
 
     if (this.hold <= 0) {
       this.before.push(sound.slice());

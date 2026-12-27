@@ -372,6 +372,14 @@ button, input { font: inherit; color: inherit; }
 .slider { display: grid; grid-template-columns: 70px 1fr 40px; align-items: center; gap: 12px; min-height: 48px; }
 .slider input { width: 100%; height: 32px; accent-color: var(--ember); }
 .slider output { text-align: right; }
+.segments.list { flex-direction: column; margin-bottom: 17px; }
+.segments.list button { min-height: 44px; padding: 8px 12px; text-align: left; overflow-wrap: anywhere; }
+.segments.list button + button { border-left: 0; border-top: 2px solid var(--key-lip); }
+.segments.list small { display: block; font-weight: 700; font-size: 13px; }
+.level { height: 16px; margin-bottom: 17px; border-radius: 5px; background: var(--ink); box-shadow: 0 0 0 3px var(--ink); overflow: hidden; }
+.level i { display: block; height: 100%; background: var(--board); transform: scaleX(0); transform-origin: left; }
+.level.talks i { background: #58d264; }
+.row:has(> [hidden]:only-child) { display: none; }
 
 /* --- voice chat -------------------------------------------------------------- */
 

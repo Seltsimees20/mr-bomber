@@ -16,7 +16,7 @@ import { Link } from './net/link.js';
 import { Mailbox, cleanName, isValidName, randomId } from './net/mail.js';
 import { GuestSession, Hand, HostSession } from './net/rollback.js';
 import { PACKET, VOICE, Voice } from './net/voice.js';
-import { TextColor, drawTalking, drawText } from './render.js';
+import { drawTalking } from './render.js';
 import { TeamMode } from './settings.js';
 
 /** Raise this when an old and a new version can no longer play together. */
@@ -86,12 +86,6 @@ export class OnlineMatchScreen extends MatchScreen {
       const figure = this.terrain.players[number];
       if (p.who && figure.isAlive && online.isTalking(p.who)) drawTalking(ctx, figure);
     });
-    // Which one are you?
-    if (this.tick > 240 || this.tick % 40 > 28) return;
-    for (const { number, name } of this.round.mine) {
-      const { x, y } = this.terrain.players[number];
-      drawText(ctx, this.game.assets, x + 16 - name.length * 4, y - 18, name, TextColor.white);
-    }
   }
 }
 
@@ -523,7 +517,7 @@ export class Online {
     };
     const order = round.teams.flatMap((team) => team.players);
     const own = teams.flatMap((team) => team.players);
-    const mine = order.flatMap((p, number) => (own[number].controller ? [{ number, name: p.name, controller: own[number].controller }] : []));
+    const mine = order.flatMap((p, number) => (own[number].controller ? [{ number, controller: own[number].controller }] : []));
     this.tellAll({ t: 'round', ...round });
     this.play(round, mine, (options) => new HostSession(options));
     for (const guest of this.guests.values()) {
@@ -633,7 +627,7 @@ export class Online {
         game.teamMode = round.teamMode;
         const order = round.teams.flatMap((team) => team.players);
         const mine = order.flatMap((p, number) => (p.who === keyOf(this.me) && !watch
-          ? [{ number, name: p.name, controller: this.seats.get(p.seat)?.controller ?? noController }] : []));
+          ? [{ number, controller: this.seats.get(p.seat)?.controller ?? noController }] : []));
         this.play(round, mine, (options) => new GuestSession({
           ...options, pipe: this.host.link, askForSnapshot: () => this.host.link.send({ t: 'copy' }),
         }));

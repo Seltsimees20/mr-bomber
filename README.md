@@ -31,6 +31,7 @@ This is a browser version of the Windows game [rinrab/mr-bomber](https://github.
 | Full screen | | Full screen button |
 | Play with people on other computers | | A username on the first screen, then **Online** |
 | Talk to each other | | **Mic**, or hold `V`, in an online room |
+| Choose the microphone | | **Sound → Microphone** |
 | Play without internet | | **Play offline** on the first screen |
 
 The old ways still work. Start flags go behind a `#` in the address, for example `https://mr-bomber.pages.dev/#-d --god -l 3`. The keys `F1` to `F5` have to be switched on once in **Commands**, because browsers use them too.
@@ -68,6 +69,7 @@ In an online room there is a **Mic** button, in the lobby and next to the game. 
 - Whoever speaks has a green speaker over their player, and a green name.
 - **Online → Voice chat → Mute** silences somebody for you only.
 - The host decides who hears whom: **Everybody**, **Team** (in a match, only your own team) or **Off**.
+- **Sound → Microphone** has a list of all microphones and a test that shows whether yours works. The game remembers your choice. The browser tells the names only after you have given permission.
 - **Sound → Voices** is the volume. You hear voices even when the game is muted.
 
 The microphone is off until you switch it on, and goes off when you leave the room. Nothing is recorded. The voices take the same way as the game, so they also work over the relay. With loudspeakers the others may hear the game through your microphone: headphones are better.

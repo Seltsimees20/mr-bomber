@@ -208,6 +208,7 @@ export class UI {
     document.addEventListener('fullscreenchange', () => this.layout());
     addEventListener('gamepadconnected', () => this.devicesChanged());
     addEventListener('gamepaddisconnected', () => this.devicesChanged());
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => { this.shown.microphone = undefined; });
 
     // A clicked button must not keep the focus, or the bomb key would press it again.
     document.addEventListener('click', (e) => {
@@ -330,6 +331,7 @@ export class UI {
     if (this.onlineChanged) this.syncOnline();
     this.syncPings();
     this.syncVoices();
+    if (this.panel === 'sound') this.syncMicrophone();
 
     const botView = settings.botView && game.terrain;
     this.when('botView', Boolean(botView), (on) => { $('bot-view').hidden = !on; });
@@ -583,6 +585,7 @@ export class UI {
     const { screen } = this.game;
     this.panel = name;
     this.input.capture = null;
+    if (name !== 'sound') this.game.online.voice.test(false);
     $('drawer').hidden = name === null;
     for (const p of PANELS) $(`rail-${p}`).setAttribute('aria-expanded', p === name);
     if (name) {
@@ -872,6 +875,7 @@ export class UI {
         }[voiceMode]),
         role === 'guest' && voiceMode !== 'off' && others.length
           ? el('ul', { class: 'people' }, ...others.map((p) => el('li', {}, el('b', {}, p.name), this.muteButton(p)))) : '',
+        voiceMode !== 'off' ? el('div', { class: 'row' }, el('button', { class: 'key', onclick: () => this.openPanel('sound') }, 'Microphone settings')) : '',
       ] : []));
     });
 
@@ -1115,7 +1119,63 @@ export class UI {
         },
       }, 'Mute the game')),
       el('p', {}, 'Voices are the people in an online room. You hear them even when the game is muted.'),
+      el('h3', {}, 'Microphone'),
+      ...this.microphonePart(),
     ];
+  }
+
+  /** Which microphone the voice chat uses, and whether it hears anything. */
+  microphonePart() {
+    const { voice } = this.game.online;
+    if (!navigator.mediaDevices?.getUserMedia) return [el('p', {}, 'This browser has no voice chat here.')];
+    this.microphone = {
+      list: el('div', { class: 'segments list', role: 'radiogroup', 'aria-label': 'Microphone' }),
+      level: el('div', { class: 'level', 'aria-hidden': 'true' }, el('i', {})),
+      test: el('button', { class: 'key', onclick: () => voice.test(!voice.testing) }),
+      hint: el('p', {}),
+    };
+    this.shown.microphone = undefined;
+    const { list, level, test, hint } = this.microphone;
+    return [list, level, el('div', { class: 'row' }, test), hint];
+  }
+
+  syncMicrophone() {
+    const { voice } = this.game.online;
+    if (!this.microphone) return;
+    this.when('microphone', `${voice.testing}${voice.isOn}${voice.stream?.id}${this.settings.microphone}`, () => this.listMicrophones());
+    if (!voice.stream) return;
+    // From -60 dB, a quiet room, to -10 dB, somebody who shouts.
+    const loud = Math.min(1, Math.max(0, (20 * Math.log10(voice.level + 1e-6) + 60) / 50));
+    this.microphone.level.firstChild.style.transform = `scaleX(${loud.toFixed(3)})`;
+    this.microphone.level.classList.toggle('talks', performance.now() - voice.loudAt < 480);
+  }
+
+  async listMicrophones() {
+    const { settings } = this;
+    const { voice } = this.game.online;
+    const { list, level, test, hint } = this.microphone;
+    const found = await voice.microphones();
+    // Some browsers keep the names to themselves again once the microphone is off.
+    if (found) this.microphones = found;
+    const all = this.microphones ?? [];
+    const chosen = all.find((m) => m.id === settings.microphone) ?? all.find((m) => m.name === settings.microphoneName);
+    const choices = [{ id: '', name: 'Default' }, ...all];
+    if (settings.microphone && !chosen) {
+      choices.push({ id: settings.microphone, name: settings.microphoneName, note: found ? 'Not connected' : '' });
+    }
+    const now = settings.microphone && (chosen?.id ?? settings.microphone);
+    list.hidden = choices.length === 1;
+    list.replaceChildren(...choices.map(({ id, name, note }) => el('button', {
+      role: 'radio', 'aria-checked': String(id === now), onclick: () => voice.choose({ id, name: id && name }),
+    }, name, note ? el('small', {}, note) : null)));
+    const none = found?.length === 0 && !voice.stream;
+    level.hidden = !voice.stream;
+    test.hidden = none || (voice.isOn && !voice.testing); // while it is on, the bar moves anyway
+    test.textContent = voice.testing ? 'Stop the test' : list.hidden ? 'Choose a microphone' : 'Test the microphone';
+    hint.textContent = none ? 'No microphone found. Connect one and it shows up here.'
+      : voice.stream ? 'Say something. The bar is green when others would hear you.'
+        : list.hidden ? 'For the voice chat in online rooms. The browser asks for permission first.'
+          : 'For the voice chat in online rooms.';
   }
 
   // --- commands from the keyboard ---------------------------------------------

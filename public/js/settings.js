@@ -36,6 +36,8 @@ const REMEMBERED = {
   voices: 0.7, // how loud people in an online room are. Not part of `muted`
   voiceMode: 'all', // who hears whom in our own room: 'all', 'team' or 'off'
   talkKey: 'KeyV', // hold it to talk
+  microphone: '', // its id in this browser. '': the one the computer uses
+  microphoneName: '', // finds it again if the browser has given it a new id
   commandKeys: false, // F1 to F5
 };
 
