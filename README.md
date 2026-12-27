@@ -4,7 +4,7 @@ The DOS party game Mr. Boom, playable on any computer, tablet or phone. Up to 8 
 
 ![A match with the commands panel open](docs/screenshot.webp)
 
-This is a browser version of the Windows game [rinrab/mr-bomber](https://github.com/rinrab/mr-bomber). The rules, monsters and bots are the same as in the original, checked frame by frame. There is nothing to build: the `public` folder is the whole site.
+This is a browser version of the Windows game [rinrab/mr-bomber](https://github.com/rinrab/mr-bomber). The rules, monsters and bots are the same as in the original, checked frame by frame. The kangaroo comes from the DOS game. There is nothing to build: the `public` folder is the whole site.
 
 ## Every command is a button
 
@@ -25,6 +25,7 @@ This is a browser version of the Windows game [rinrab/mr-bomber](https://github.
 | God mode | `--god`, or typing `iddqd` | **Commands** |
 | Walk through walls | `--noclip` | **Commands** |
 | No monsters | `-m` | **Commands** |
+| Ride a kangaroo | Only in the DOS game | Pick up an egg, or **Commands → Kangaroos for everyone** |
 | Choose a level | `-l 0` to `-l 7`, or typing `idclev1` to `idclev8` | **Commands**, with pictures |
 | No music | `-z` | **Sound**: volume of music and effects |
 | Change the keys | | **Controls** |
@@ -39,13 +40,26 @@ The old ways still work. Start flags go behind a `#` in the address, for example
 
 ### Keys
 
-| | Move | Bomb | Remote control |
-|---|---|---|---|
-| Keyboard 1 | `W` `A` `S` `D` | `Space` | `E` |
-| Keyboard 2 | Arrows | `/` or right `Ctrl` | `.` or right `Shift` |
-| Gamepad (up to 4) | Stick or D-pad | `A` | `B` |
+| | Move | Bomb | Remote control | Jump |
+|---|---|---|---|---|
+| Keyboard 1 | `W` `A` `S` `D` | `Space` | `E` | `Q` |
+| Keyboard 2 | Arrows | `/` or right `Ctrl` | `.` or right `Shift` | `,` |
+| Gamepad (up to 4) | Stick or D-pad | `A` | `B` | `X` or `Y` |
 
 The original used `Ctrl` and `Shift` on both sides. In a browser `Ctrl`+`W` closes the tab, so the left player has other keys. **Controls → Original keys** brings the old ones back.
+
+## The kangaroo
+
+Some walls hide an egg. Whoever picks it up rides a kangaroo, blue for boys and pink for girls:
+
+- It jumps two cells ahead, over walls, bombs and everything else, if there is a free place to land. Otherwise it jumps straight up. You can only jump over a wall from right in front of it.
+- In the air, flames and monsters cannot hurt you. You cannot pick anything up or drop bombs there either.
+- It is one more life: whatever hits you takes the kangaroo, and you go on without it.
+- A second egg is of no use while you ride. With the skull that makes you slow, it does not jump. Roller skates make it jump faster.
+
+Bots ride too, and jump over flames when they are caught. **Commands → Kangaroos** switches the eggs off for the next rounds. The level Circuit has no power-ups at all, so no eggs either.
+
+The kangaroo was in the DOS game Mr. Boom 3.0, but not in the Windows game. The rules here follow its source code, and the pictures and the sound are the original ones.
 
 ## The first screen
 
@@ -164,6 +178,7 @@ npm test                             needs Node 20 or newer, installs nothing
 
 - Original Windows and web versions: Timofei Zhakov, [rinrab/mr-bomber](https://github.com/rinrab/mr-bomber)
 - Graphics, sounds and music: Mr. Boom, from [Javanaise/mrboom-libretro](https://github.com/Javanaise/mrboom-libretro)
+- The kangaroo: rules and pictures from the source of [Mr. Boom 3.0](https://github.com/reymontero/mrboom30), sound from [mrboom-libretro](https://github.com/Javanaise/mrboom-libretro) (MIT, Remdy Software). The pictures are enlarged with xBRZ, like all the others
 - Label font: [Nunito](https://github.com/googlefonts/nunito), SIL Open Font License (`public/fonts/nunito-license.txt`)
 
 Changed in December 2026 for this version: the C# code was rewritten in JavaScript, the pictures were converted to WebP, the letters of the game became a font, and the buttons, panels, touch controls, key settings, offline mode, online play and voice chat are new.

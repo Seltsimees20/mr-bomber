@@ -94,7 +94,7 @@ const INVITE_STATES = {
   gone: 'Did not answer',
 };
 
-const ACTION_NAMES = { up: 'Up', down: 'Down', left: 'Left', right: 'Right', bomb: 'Bomb', remote: 'Remote' };
+const ACTION_NAMES = { up: 'Up', down: 'Down', left: 'Left', right: 'Right', bomb: 'Bomb', remote: 'Remote', jump: 'Jump, on a kangaroo' };
 
 export class UI {
   constructor({ game, assets, audio, input, settings }) {
@@ -102,6 +102,7 @@ export class UI {
     this.panel = null;
     this.layoutMap = null; // what is printed on the keys, where the browser tells
     this.shown = {}; // what `sync` last wrote to the page
+    this.knowJump = new Set(); // controllers whose player has been told how a kangaroo jumps
     this.typed = ''; // for IDDQD and IDCLEV1 to 8
     this.toastTimer = 0;
     this.wasPlaying = false;
@@ -330,7 +331,10 @@ export class UI {
       $('touch').hidden = !on;
       if (!on) this.input.touch.held.clear();
     });
-    if (playing) this.syncTouch();
+    if (playing) {
+      this.syncTouch();
+      this.explainKangaroo();
+    }
     this.when('guest', online.isGuest, () => { if (this.panel === 'commands') this.refreshPanel(); });
     if (this.onlineChanged) this.syncOnline();
     this.syncPings();
@@ -561,7 +565,7 @@ export class UI {
     pad.addEventListener('pointermove', (e) => { if (e.pointerId === finger) steer(e); });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(type, release);
 
-    for (const [id, key] of [['touch-bomb', 'bomb'], ['touch-remote', 'remote']]) {
+    for (const [id, key] of [['touch-bomb', 'bomb'], ['touch-remote', 'remote'], ['touch-jump', 'jump']]) {
       const button = $(id);
       const set = (down) => {
         touch.set(key, down);
@@ -577,11 +581,27 @@ export class UI {
     $('touch').addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
+  /** The first time somebody at this computer sits on one. */
+  explainKangaroo() {
+    const { input, game } = this;
+    const buttons = [];
+    for (const controller of input.playable) {
+      if (this.knowJump.has(controller.id) || !game.screen.playerOf(controller)?.isRiding) continue;
+      this.knowJump.add(controller.id);
+      const keys = controller.keys?.jump;
+      if (!keys) buttons.push(controller === input.touch ? 'Jump' : 'X');
+      else if (keys.length > 0) buttons.push(`the ${this.keyNames(keys)} key`);
+      else this.toast('Choose a key for jumping in Controls');
+    }
+    if (buttons.length > 0) this.toast(`A kangaroo! Press ${buttons.join(' or ')} to go over walls and flames`);
+  }
+
   syncTouch() {
     const me = this.game.screen.playerOf(this.input.touch);
     if (!me) return;
     this.when('bombs', me.isAlive ? Math.max(0, me.bombsLeft) : 0, (n) => { $('touch-bombs').textContent = n === 1 ? '1 left' : `${n} left`; });
     this.when('remote', me.isAlive && me.has(Feature.RemoteControl), (on) => { $('touch-remote').disabled = !on; });
+    this.when('jump', me.isAlive && me.isRiding, (on) => { $('touch-jump').hidden = !on; });
   }
 
   // --- drawer --------------------------------------------------------------
@@ -662,12 +682,14 @@ export class UI {
         button(cells.fire.at(3), 'Blow up all walls', 'Power-ups drop out of them', 'F1', now(() => game.blowUpWalls())),
         button(levels[1].wall.at(4), 'Clear all walls', 'Nothing drops out', 'F2', now(() => game.clearWalls())),
         button(levels[1].permanentWall.at(3), 'Start the apocalypse', 'Walls close in, 2 seconds from now', 'F3', now(() => game.startApocalypse(), 'Here it comes')),
-        button(powerUps[8].at(0), 'Power everyone up', 'Remote control, kick and 10 seconds of speed', 'F5', now(() => game.powerUpEveryone()))),
+        button(powerUps[8].at(0), 'Power everyone up', 'Remote control, kick and 10 seconds of speed', 'F5', now(() => game.powerUpEveryone())),
+        button(assets.riders[0].normal[1].at(0), 'Kangaroos for everyone', `One more life, and ${this.keyNames(settings.keys[0].jump) || 'a key'} jumps over walls`, null, now(() => game.kangaroosForEveryone()))),
       el('h3', {}, 'Switches'),
       el('div', { class: 'commands' },
         toggle('god', powerUps[4].at(0), 'God mode', 'Nothing can kill people. Bots stay mortal', 'iddqd', (on) => game.setGod(on)),
         toggle('noClip', players[0].ghost[0].at(0), 'Walk through walls', 'And over bombs. Solid walls still stop you', null, (on) => game.setNoClip(on)),
         toggle('monsters', monsters[0].normal[0].at(0), 'Monsters', 'They fill the places without a player', null, (on) => game.setMonsters(on)),
+        toggle('kangaroos', powerUps[11].at(0), 'Kangaroos', 'Their eggs are behind walls, from the next round on', null, (on) => { settings.kangaroos = on; }),
         toggle('botView', players[7].normal[0].at(0), 'Show what bots think', 'Danger map and their plans', 'F4'),
         toggle('commandKeys', cells.bomb.at(0), 'F1 to F5 on the keyboard', 'Off: the browser keeps these keys', null)),
       el('h3', {}, 'Level'),
@@ -968,7 +990,7 @@ export class UI {
     const { settings, input } = this;
     const keyMap = (keys, player) => el('div', { class: 'key-map' }, ...ACTIONS.map((action) => {
       const button = el('button', { class: `key ${action}`, onclick: () => this.changeKey(player, action, button) },
-        el('small', {}, ACTION_NAMES[action]), ARROWS[keys[action][0]] ?? this.keyNames(keys[action]));
+        el('small', {}, ACTION_NAMES[action]), ARROWS[keys[action][0]] ?? (this.keyNames(keys[action]) || 'None'));
       return button;
     }));
     const preset = (name, text) => el('button', {
@@ -1006,6 +1028,7 @@ export class UI {
         el('dt', {}, 'Stick, D-pad'), el('dd', {}, 'Move'),
         el('dt', {}, 'A'), el('dd', {}, 'Join, bomb'),
         el('dt', {}, 'B'), el('dd', {}, 'Remote control. Add a bot in the lobby'),
+        el('dt', {}, 'X or Y'), el('dd', {}, 'Jump, on a kangaroo'),
         el('dt', {}, 'Start'), el('dd', {}, 'Pause and menu')),
       el('h3', {}, 'Buttons on the screen'),
       el('div', { class: 'segments', role: 'radiogroup', 'aria-label': 'Buttons on the screen' },
@@ -1084,12 +1107,13 @@ export class UI {
     this.shown.players = undefined;
     const line = (name, keys) =>
       `${name}: ${[keys.up, keys.left, keys.down, keys.right].map((c) => this.keyName(c[0])).join(' ')} - move  ` +
-      `${this.keyNames(keys.bomb)} - bomb  ${this.keyNames(keys.remote)} - remote control   `;
+      `${this.keyNames(keys.bomb)} - bomb  ${this.keyNames(keys.remote)} - remote control  ` +
+      `${keys.jump.length ? `${this.keyNames(keys.jump)} - jump with a kangaroo   ` : ' '}`;
     this.game.helpText = (
       'welcome to mr.bomber!!!   join with your bomb key or a click on a board.   ' +
       'press the bomb key again or enter to start.   ' +
       line('keyboard 1', one) + line('keyboard 2', two) +
-      'gamepad: d-pad or left stick - move  a - bomb  b - remote control   ' +
+      'gamepad: d-pad or left stick - move  a - bomb  b - remote control  x - jump with a kangaroo   ' +
       'nobody joined?  start shows a match of 8 bots.   '
     ).toLowerCase();
   }

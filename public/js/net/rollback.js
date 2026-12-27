@@ -25,10 +25,12 @@ const MAX_AHEAD = 45;
 const CHECK_EVERY = 60;
 /** A sound that moves by up to this many frames in a rewind is not played twice. */
 const SAME_SOUND = 6;
-const KEYS = { up: 1, down: 2, left: 4, right: 8, bomb: 16, remote: 32 };
+const KEYS = { up: 1, down: 2, left: 4, right: 8, bomb: 16, remote: 32, jump: 64 };
 
 /** What can happen to a round from outside. All browsers do it on the same frame. */
-export const Command = { BlowUp: 1, Clear: 2, Apocalypse: 3, PowerUp: 4, God: 5, NoClip: 6, NoMonsters: 7, Leave: 8 };
+export const Command = {
+  BlowUp: 1, Clear: 2, Apocalypse: 3, PowerUp: 4, God: 5, NoClip: 6, NoMonsters: 7, Leave: 8, Kangaroos: 9,
+};
 
 function run(terrain, [command, value]) {
   switch (command) {
@@ -36,6 +38,7 @@ function run(terrain, [command, value]) {
     case Command.Clear: terrain.detonateAllWalls(false); break;
     case Command.Apocalypse: terrain.startApocalypse(); break;
     case Command.PowerUp: terrain.giveAll(); break;
+    case Command.Kangaroos: terrain.giveKangaroos(); break;
     case Command.God: terrain.cheats.god = value === 1; break;
     case Command.NoClip: terrain.cheats.noClip = value === 1; break;
     case Command.NoMonsters: terrain.monsters = []; break;
@@ -265,7 +268,7 @@ export class HostSession extends Session {
       const frame = first + i;
       if (frame <= guest.got) continue;
       guest.players.forEach((player, j) => {
-        const keys = v.getUint8(GUEST_HEAD + i * per + j) & 63;
+        const keys = v.getUint8(GUEST_HEAD + i * per + j) & 127;
         this.last[player] = keys;
         if (frame <= this.done) return; // too late for that frame, but it is what they press now
         this.known[player].set(frame, keys);

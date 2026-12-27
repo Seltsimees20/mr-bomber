@@ -25,6 +25,7 @@ export const PowerUpType = {
   RollerSkate: 8,
   Clock: 9,
   MultiBomb: 10,
+  Kangaroo: 11, // an egg, from the DOS game Mr. Boom
 };
 
 export const Feature = {
@@ -69,6 +70,7 @@ export const Sound = {
   Clock: 2 << 10,
   TimeEnd: 2 << 11,
   Skull: 2 << 12,
+  Kangaroo: 2 << 13,
 };
 
 // Number of frames in each animation a cell can show. The rules need the

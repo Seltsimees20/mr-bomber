@@ -7,7 +7,7 @@ export const SCALE = 2;
 
 const SHEETS = [
   'alpha', 'bonus', 'crayon', 'crayon2', 'draw1', 'draw2', 'feuille', 'foot', 'footanim', 'foret',
-  'game1', 'game2', 'game3', 'med', 'med3', 'medc', 'medg', 'menu', 'micro', 'neige1', 'neige2',
+  'game', 'kangaroo', 'med', 'med3', 'medc', 'medg', 'menu', 'micro', 'neige1', 'neige2',
   'neige3', 'nuage1', 'nuage2', 'pause', 'soccer', 'soucoupe', 'sprite', 'sprite2', 'sprite3',
   'vic1', 'vic2', 'vic3', 'vic4', 'start',
 ];
@@ -118,6 +118,17 @@ function createAssets(s) {
     }
   }
 
+  // --- players on a kangaroo, from the DOS game: facing down, right, left and up ---
+  const riders = players.map((_, look) => {
+    const frames = strip(s.kangaroo, 0, look * 38, 32, 37, 24, 1);
+    const looks = withTints([
+      ...[0, 3, 6, 9].map((i) => anim(pick(frames, i, i + 1, i, i + 2))),
+      anim(frames.slice(12, 16)), anim(frames.slice(16, 20)), anim(frames.slice(20, 24)),
+    ]);
+    // It ends as a skeleton: a blue one under a boy, a pink one under a girl.
+    return { ...looks, hit: strip(s.kangaroo, 0, 304 + (look % 2) * 33, 32, 32, 10, 1) };
+  });
+
   // --- monsters ---
   const monster = (up, left, right, down, die) =>
     withTints([...[up, left, right, down].map((m) => anim(pick(m, 0, 1, 0, 2 % m.length))), anim(die)]);
@@ -160,12 +171,17 @@ function createAssets(s) {
   const fire = strip(s.sprite2, 0, 172, 26, 27, 7, 6);
 
   // A power-up: its picture on ten glittering backgrounds.
-  const powerUp = (x, y) => {
+  const powerUp = (x, y, w = 16) => {
     const canvas = createCanvas(160 * SCALE, 16 * SCALE);
     const ctx = canvas.getContext('2d');
     ctx.drawImage(s.bonus, 0, 0);
-    const icon = pic(s.sprite2, x, y, 16, 16);
-    for (let i = 0; i < 10; i++) icon.draw(ctx, i * 16, 0);
+    // The egg of the kangaroo is wider than a cell, so it is drawn a little smaller.
+    const size = 16 * SCALE;
+    const height = (size * 16) / w;
+    ctx.imageSmoothingQuality = 'high';
+    for (let i = 0; i < 10; i++) {
+      ctx.drawImage(s.sprite2, x * SCALE, y * SCALE, w * SCALE, size, i * size, (size - height) / 2, size, height);
+    }
     return anim(strip(canvas, 0, 0, 16, 16, 10));
   };
 
@@ -214,7 +230,7 @@ function createAssets(s) {
   const cheer2 = pick(girls, 4, 5);
 
   const level = (backgrounds, wall, permanentWall, { below = [], above = [], sky = null } = {}) => ({
-    backgrounds: anim(backgrounds.map(full)),
+    backgrounds: anim(backgrounds.map((b) => (b instanceof Picture ? b : full(b)))),
     wall: wall ? anim(strip(s.pause, wall[0], wall[1], 16, 16, 8)) : null,
     permanentWall: fallingWall(...permanentWall),
     below,
@@ -234,7 +250,7 @@ function createAssets(s) {
         ...[50, 67, 117, 202].map((x) => deco(x, 188, 16, penguinDown)),
       ],
     }),
-    level([s.game1, s.game2, s.game3], [0, 128], [256, 16]),
+    level([0, 200, 400].map((y) => pic(s.game, 0, y, 320, 200)), [0, 128], [256, 16]),
     level([s.foot], [160, 128], [288, 0], { above: [deco(232, 0, 30, strip(s.soucoupe, 0, 133, 88, 36, 2, 144))] }),
     level([s.nuage1, s.nuage2], [0, 96], [256, 0], { sky: pic(s.sprite2, 64, 16, 48, 44) }),
     level([s.foret], [0, 64], [304, 16], {
@@ -262,10 +278,12 @@ function createAssets(s) {
 
   return {
     cells,
-    powerUps: [[128, 32], [128, 48], ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((row) => [144, row * 16])]
-      .map(([x, y]) => powerUp(x, y)),
+    powerUps: [[128, 32], [128, 48], ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((row) => [144, row * 16]), [112, 16, 22]]
+      .map((place) => powerUp(...place)),
     levels,
     players,
+    riders,
+    shadows: strip(s.sprite2, 71, 150, 16, 8, 3, 8),
     monsters,
     alpha: [0, 8, 16, 24, 32, 40].map((y) => strip(s.alpha, 0, y, 8, 6, 44)),
     bigDigits: strip(s.feuille, 80, 83, 15, 16, 11, 1),

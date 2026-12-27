@@ -92,7 +92,7 @@ class RoundScreen extends Screen {
   startRound() {
     const { settings, audio } = this.game;
     const level = this.game.nextLevel();
-    this.terrain = new Terrain(level, { cheats: settings });
+    this.terrain = new Terrain(level, { cheats: settings, kangaroos: settings.kangaroos });
     this.addPlayers();
     if (settings.monsters) this.terrain.addMonsters();
     audio.setSong(maps[level].song ?? this.game.songs.next(SONGS.length));
@@ -600,6 +600,10 @@ export class Game {
 
   powerUpEveryone() {
     this.command(Command.PowerUp, (terrain) => terrain.giveAll());
+  }
+
+  kangaroosForEveryone() {
+    this.command(Command.Kangaroos, (terrain) => terrain.giveKangaroos());
   }
 
   // On this computer alone, the rules read these two from the settings.

@@ -2,6 +2,7 @@
 // Sprite.Draw. All positions are in DOS pixels (320 x 200).
 
 import { SCALE } from './assets.js';
+import { Hop } from './engine/player.js';
 
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789!.-:/()?';
 
@@ -20,12 +21,40 @@ function cellImage(assets, level, cell) {
   return level[cell.image] ?? assets.cells[cell.image];
 }
 
+const CROUCH = 4;
+const JUMP = 5;
+const THROWN = 6;
+const SKELETON = [27, 24, 21, 18, 16, 14, 11, 8, 5]; // `hopTime` at which the next picture comes
+
+/** What lies on the ground under a kangaroo: its shadow, or what is left of it. */
+function drawUnder(ctx, assets, sprite) {
+  if (!sprite.isRiding || sprite.hop === Hop.None) return;
+  const x = sprite.x + Math.round(sprite.slideX);
+  const y = sprite.y + Math.round(sprite.slideY);
+  if (sprite.hop === Hop.Off) {
+    const i = SKELETON.filter((time) => sprite.hopTime <= time).length;
+    assets.riders[sprite.look.index].hit[i].draw(ctx, x, y - 11);
+  } else if (sprite.altitude > 0) {
+    assets.shadows[Math.min(2, Math.trunc(sprite.altitude / 6))].draw(ctx, x + 8, y + 8);
+  }
+}
+
+/** Which row of pictures, and which picture of it. */
+function riderPose({ hop, hopTime, animateIndex, frameIndex }) {
+  if (hop === Hop.None) return [animateIndex, Math.trunc(frameIndex / 20)];
+  if (hop === Hop.Off) return [THROWN, animateIndex];
+  if (hopTime > 57 || hopTime < 7) return [CROUCH, animateIndex];
+  if (hopTime > 49 || hopTime < 15) return [animateIndex, 0];
+  return [JUMP, animateIndex];
+}
+
 function drawSprite(ctx, assets, sprite) {
   const looks = sprite.look.kind === 'player' ? assets.players : assets.monsters;
-  const look = looks[sprite.look.index];
-  const { animateIndex, blinking } = sprite;
-  const frame = Math.trunc(sprite.frameIndex / 20);
-  if (animateIndex === 4 && frame >= look.normal[4].length) return; // gone
+  const look = sprite.isRiding ? assets.riders[sprite.look.index] : looks[sprite.look.index];
+  const { blinking } = sprite;
+  const [animateIndex, frame] = sprite.isRiding
+    ? riderPose(sprite) : [sprite.animateIndex, Math.trunc(sprite.frameIndex / 20)];
+  if (sprite.isDie && frame >= look.normal[4].length) return; // gone
 
   let animation = look.normal[animateIndex];
   if (sprite.unplugin > 0 && blinking % 30 < 15) animation = look.ghost[animateIndex];
@@ -35,7 +64,7 @@ function drawSprite(ctx, assets, sprite) {
   picture.draw(
     ctx,
     sprite.x + Math.round(sprite.slideX) + 16 - (picture.width >> 1),
-    sprite.y + Math.round(sprite.slideY) + 16 - picture.height,
+    sprite.y + Math.round(sprite.slideY) + 16 - picture.height - (sprite.altitude ?? 0),
   );
 }
 
@@ -52,7 +81,7 @@ const SPEAKER = [
 /** Over the head of somebody who is talking in the voice chat. */
 export function drawTalking(ctx, sprite) {
   const x = sprite.x + Math.round(sprite.slideX) + 12;
-  const y = sprite.y + Math.round(sprite.slideY) - 18;
+  const y = sprite.y + Math.round(sprite.slideY) - 18 - (sprite.isRiding ? 14 + sprite.altitude : 0);
   for (const [color, grow] of [['#2a1840', 1], ['#7dff8a', 0]]) {
     ctx.fillStyle = color;
     SPEAKER.forEach((row, dy) => [...row].forEach((dot, dx) => {
@@ -112,6 +141,7 @@ export function drawTerrain(ctx, assets, terrain, tick) {
   }
 
   const sprites = [...terrain.sprites()].sort((a, b) => a.y - b.y);
+  for (const sprite of sprites) drawUnder(ctx, assets, sprite);
   for (const sprite of sprites) drawSprite(ctx, assets, sprite);
 
   for (const d of level.above) d.images.at(tick / d.delay).draw(ctx, d.x, d.y);

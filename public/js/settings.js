@@ -10,17 +10,23 @@ export const KEY_PRESETS = {
   // Ctrl is not a good bomb key in a browser: Ctrl+W closes the tab, and
   // Ctrl+arrow switches desktops on a Mac.
   browser: [
-    { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], bomb: ['Space'], remote: ['KeyE'] },
+    {
+      up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'],
+      bomb: ['Space'], remote: ['KeyE'], jump: ['KeyQ'],
+    },
     {
       up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
-      bomb: ['Slash', 'ControlRight'], remote: ['Period', 'ShiftRight'],
+      bomb: ['Slash', 'ControlRight'], remote: ['Period', 'ShiftRight'], jump: ['Comma'],
     },
   ],
   original: [
-    { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], bomb: ['ControlLeft'], remote: ['ShiftLeft'] },
+    {
+      up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'],
+      bomb: ['ControlLeft'], remote: ['ShiftLeft'], jump: ['KeyQ'],
+    },
     {
       up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
-      bomb: ['ControlRight'], remote: ['ShiftRight'],
+      bomb: ['ControlRight'], remote: ['ShiftRight'], jump: ['Comma'],
     },
   ],
 };
@@ -45,11 +51,22 @@ const COMMANDS = {
   god: false,
   noClip: false,
   monsters: true,
+  kangaroos: true,
   botView: false,
   level: null, // null: a random level every round
 };
 
 const STORE = 'mr-bomber';
+
+/** Keys that were saved before the game had this action. Not one that already does something else. */
+export function addMissingKeys(saved) {
+  const used = new Set(saved.flatMap((keys) => Object.values(keys).flat()));
+  saved.forEach((keys, player) => {
+    for (const [action, codes] of Object.entries(KEY_PRESETS.browser[player])) {
+      keys[action] ??= codes.filter((code) => !used.has(code));
+    }
+  });
+}
 
 export class Settings {
   constructor() {
@@ -59,6 +76,7 @@ export class Settings {
       for (const key of Object.keys(REMEMBERED)) {
         if (typeof saved[key] === typeof REMEMBERED[key]) this[key] = saved[key];
       }
+      addMissingKeys(this.keys);
     } catch {
       // No storage, or nothing usable in it: the defaults are fine.
     }

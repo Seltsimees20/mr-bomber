@@ -10,6 +10,8 @@ import { Random } from './random.js';
 import { Monster } from './sprite.js';
 
 const FLAME_DELAY = 6;
+/** In the DOS game it is behind every 32nd wall, on average. */
+const KANGAROOS = 2;
 const POWER_UP_LETTERS = '123456789AB';
 
 export class Cell {
@@ -38,7 +40,8 @@ const free = () => new Cell(TerrainType.Free);
 const STATE = ['timeLeft', 'lastApocalypseSound', 'timeToEnd', 'time', 'result', 'winner'];
 
 export class Terrain {
-  constructor(level, { random = new Random(), cheats = {} } = {}) {
+  /** `kangaroos`: the C# version does not have them, so the tests that compare with it go without. */
+  constructor(level, { random = new Random(), cheats = {}, kangaroos = false } = {}) {
     const map = maps[level];
     this.level = level;
     this.map = map;
@@ -67,6 +70,9 @@ export class Terrain {
     this.powerUpList = [];
     for (const [type, count] of map.powerUps) {
       for (let i = 0; i < count; i++) this.powerUpList.push(type);
+    }
+    if (kangaroos && this.powerUpList.length > 0) {
+      for (let i = 0; i < KANGAROOS; i++) this.powerUpList.push(PowerUpType.Kangaroo);
     }
 
     this.outside = new Cell(TerrainType.PermanentWall);
@@ -366,7 +372,7 @@ export class Terrain {
       for (const to of all) {
         if (
           from.cellX === to.cellX && from.cellY === to.cellY &&
-          from.skull !== null && to.skull === null && from.isAlive && to.isAlive
+          from.skull !== null && to.skull === null && from.isAlive && to.isAlive && !from.isInAir && !to.isInAir
         ) {
           to.setSkull(from.skull);
         }
@@ -457,5 +463,9 @@ export class Terrain {
 
   giveAll() {
     for (const player of this.players) player.giveAll();
+  }
+
+  giveKangaroos() {
+    for (const player of this.players) if (player.isAlive && !player.isRiding) player.mount();
   }
 }

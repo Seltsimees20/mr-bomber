@@ -7,7 +7,7 @@
 import { DX, DY, Dir, Feature, PowerUpType, TerrainType, SkullType, reverse } from './constants.js';
 import { Action, Repeater, Selector, Sequence, Status } from './behavior-tree.js';
 import { Random } from './random.js';
-import { Player } from './player.js';
+import { Hop, Player } from './player.js';
 
 const CANT_GO = 9999;
 const LOOK_ORDER = [Dir.Left, Dir.Up, Dir.Right, Dir.Down];
@@ -144,6 +144,7 @@ export class Bot extends Player {
     this.bombButton = false;
     this.remoteButton = false;
     this.tree.update();
+    this.jumpButton = this.mustJump();
 
     // Player.update reverses once more, so the skull does not confuse a bot.
     if (this.skull === SkullType.Reverse) this.direction = reverse(this.direction);
@@ -247,6 +248,13 @@ export class Bot extends Player {
     return hiding.some((i) => !flame[i]) ? score : -score;
   }
 
+  /** A kangaroo that takes off now is in the air while it burns here. */
+  mustJump() {
+    if (!this.isRiding || this.hop !== Hop.None) return false;
+    const time = this.flames[this.cellY * this.width + this.cellX];
+    return time > 16 && time <= 24;
+  }
+
   isCellSafe(x, y) {
     return !this.isDanger(x, y) && !this.terrain.isTouchingMonster(x, y) && !this.terrain.isMonsterComing(x, y);
   }
@@ -304,6 +312,7 @@ export class Bot extends Player {
       case PowerUpType.Kick:
       case PowerUpType.RemoteControl:
       case PowerUpType.Shield:
+      case PowerUpType.Kangaroo:
         return CANT_GO - Math.trunc(distance / 4);
       case PowerUpType.Life:
       case PowerUpType.RollerSkate:
@@ -326,6 +335,8 @@ export class Bot extends Player {
         return !this.has(Feature.RollerSkates);
       case PowerUpType.MultiBomb:
         return !this.has(Feature.MultiBomb);
+      case PowerUpType.Kangaroo:
+        return !this.isRiding;
       default:
         return true;
     }

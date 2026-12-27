@@ -3,11 +3,11 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { TerrainType } from '../public/js/engine/constants.js';
-import { Human } from '../public/js/engine/player.js';
-import { Terrain } from '../public/js/engine/terrain.js';
+import { PowerUpType, TerrainType } from '../public/js/engine/constants.js';
+import { Hop, Human } from '../public/js/engine/player.js';
+import { Cell, Terrain } from '../public/js/engine/terrain.js';
 import { makeTeams } from '../public/js/game.js';
-import { TeamMode } from '../public/js/settings.js';
+import { TeamMode, addMissingKeys } from '../public/js/settings.js';
 
 const site = new URL('../public/', import.meta.url);
 const keys = (...down) => ({ is: (key) => down.includes(key) });
@@ -44,6 +44,87 @@ test('the wall commands work in the middle of a round', () => {
   assert.ok(walls() > 50);
   terrain.detonateAllWalls(false);
   assert.equal(walls(), 0);
+});
+
+// --- the kangaroo ---
+
+/** Somebody on a kangaroo in the top left corner, who presses `hand.down`. Right of them are free cells. */
+function rider(row = '#*  - #           #') {
+  const hand = { down: [], is: (key) => hand.down.includes(key) };
+  const { terrain, player } = roundWith({}, hand);
+  const types = { '#': TerrainType.PermanentWall, '-': TerrainType.TemporaryWall };
+  [...row].forEach((letter, x) => terrain.setCell(x, 1, new Cell(types[letter] ?? TerrainType.Free)));
+  player.mount();
+  const run = (frames) => { for (let i = 0; i < frames; i++) terrain.update(); };
+  run(70);
+  return { terrain, player, hand, run };
+}
+
+test('an egg: a kangaroo and one more life, and a second one is of no use', () => {
+  const { terrain, player } = roundWith({}, keys());
+  for (const life of [1, 1]) {
+    terrain.setCell(1, 1, terrain.createPowerUp(PowerUpType.Kangaroo));
+    for (let i = 0; i < 70; i++) terrain.update();
+    assert.deepEqual([player.isRiding, player.lives, player.x], [true, life, 16]);
+  }
+  assert.equal(terrain.getCell(1, 1).type, TerrainType.Free);
+});
+
+test('a jump goes two cells ahead, over walls too', () => {
+  const { player, hand, run } = rider('#*- # -#          #');
+  hand.down = ['right', 'jump'];
+  run(65);
+  assert.deepEqual([player.cellX, player.x % 16], [3, 0]); // over the breakable wall
+  run(65);
+  assert.deepEqual([player.cellX, player.x % 16], [5, 0]); // over the solid one
+  run(200);
+  assert.equal(player.cellX, 5); // no place to land behind the next: up and down
+  assert.equal(player.isRiding, true);
+});
+
+test('who runs towards a wall jumps when standing in front of it', () => {
+  const { player, hand, run } = rider('#*   -            #');
+  hand.down = ['right'];
+  run(45); // between two cells, just before the wall
+  hand.down = ['right', 'jump'];
+  run(80);
+  assert.equal(player.cellX, 6);
+});
+
+test('flames pass under a kangaroo in the air', () => {
+  for (const jumps of [false, true]) {
+    const { terrain, player, hand, run } = rider('#*#               #');
+    terrain.setCell(1, 2, new Cell(TerrainType.PermanentWall)); // so it goes up and down
+    terrain.putBomb(1, 1, 1, false, null);
+    terrain.getCell(1, 1).countdown = 20;
+    hand.down = jumps ? ['jump'] : [];
+    run(1);
+    hand.down = [];
+    run(80);
+    assert.equal(player.isRiding, jumps);
+    assert.equal(player.isAlive, true); // without the jump, the kangaroo died instead
+    assert.equal(player.lives, jumps ? 1 : 0);
+  }
+});
+
+test('after a hit you are on your own feet again', () => {
+  const { terrain, player, hand, run } = rider();
+  terrain.detonateBomb(2, 1);
+  hand.down = ['right'];
+  terrain.putBomb(1, 1, 1, false, null);
+  terrain.detonateBomb(1, 1);
+  run(1);
+  assert.equal(player.hop, Hop.Off);
+  run(60);
+  assert.deepEqual([player.isRiding, player.hop, player.lives, player.isAlive], [false, Hop.None, 0, true]);
+  assert.ok(player.x > 16);
+});
+
+test('keys that were saved before there was a jump key', () => {
+  const old = () => ({ up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], bomb: ['Space'], remote: ['KeyE'] });
+  const saved = [old(), { ...old(), bomb: ['Comma'] }];
+  addMissingKeys(saved);
+  assert.deepEqual(saved.map((k) => k.jump), [['KeyQ'], []]);
 });
 
 test('teams', () => {

@@ -20,7 +20,7 @@ import { drawTalking } from './render.js';
 import { TeamMode } from './settings.js';
 
 /** Raise this when an old and a new version can no longer play together. */
-const VERSION = 1;
+const VERSION = 2;
 /** Open rooms are announced this often, and forgotten after a longer silence. */
 const SHOUT_EVERY = 2000;
 const FORGET_AFTER = 7000;
@@ -504,6 +504,7 @@ export class Online {
       song,
       seed: Math.floor(Math.random() * 0x7fffffff),
       monsters: settings.monsters,
+      kangaroos: settings.kangaroos,
       cheats: { god: settings.god, noClip: settings.noClip },
       teamMode,
       teams: teams.map((team) => ({
@@ -708,7 +709,9 @@ export class Online {
         is: (key) => !game.screen.menu && controller.is(key),
       }]),
       create: () => {
-        const terrain = new Terrain(round.level, { random: new Random(round.seed), cheats: { ...round.cheats } });
+        const terrain = new Terrain(round.level, {
+          random: new Random(round.seed), cheats: { ...round.cheats }, kangaroos: round.kangaroos,
+        });
         const hands = order.map((p) => (p.who === null ? null : new Hand()));
         order.forEach((p, i) => {
           terrain.addPlayer(hands[i] ? new Human(terrain, p.index, p.team, hands[i]) : new Bot(terrain, p.index, p.team));

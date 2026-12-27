@@ -16,6 +16,7 @@ const EFFECTS = {
   [Sound.Draw]: 'draw',
   [Sound.Clock]: 'clock',
   [Sound.Skull]: 'skull',
+  [Sound.Kangaroo]: 'kangaroo',
 };
 const NAMES = [...Object.values(EFFECTS), 'addbot'];
 

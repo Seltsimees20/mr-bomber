@@ -6,9 +6,9 @@
 
 const Key = {
   up: 1, down: 2, left: 4, right: 8, bomb: 16, remote: 32,
-  start: 64, continue: 128, menu: 256, back: 512, addBot: 1024,
+  start: 64, continue: 128, menu: 256, back: 512, addBot: 1024, jump: 2048,
 };
-export const ACTIONS = ['up', 'down', 'left', 'right', 'bomb', 'remote'];
+export const ACTIONS = ['up', 'down', 'left', 'right', 'bomb', 'remote', 'jump'];
 
 class Controller {
   constructor(id, name) {
@@ -112,6 +112,7 @@ class Gamepad extends Controller {
     if (x > DEAD_ZONE || pressed(15)) state |= Key.right;
     if (pressed(0)) state |= Key.bomb;
     if (pressed(1)) state |= Key.remote | Key.back | Key.addBot;
+    if (pressed(2) || pressed(3)) state |= Key.jump;
     if (pressed(9)) state |= Key.menu;
     if ([0, 1, 2, 3].some(pressed)) state |= Key.continue;
     return state;

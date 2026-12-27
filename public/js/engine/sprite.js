@@ -63,6 +63,11 @@ export class Sprite {
     return (this.y + 8) >> 4;
   }
 
+  /** Over the flames, on a kangaroo that jumps. */
+  get isInAir() {
+    return false;
+  }
+
   has(feature) {
     return (this.features & feature) !== 0;
   }
@@ -96,7 +101,7 @@ export class Sprite {
     if (this.unplugin > 0) this.unplugin--;
 
     const cell = this.terrain.getCell(this.cellX, this.cellY);
-    if (cell.type === TerrainType.Bomb && cell.offsetX === 0 && cell.offsetY === 0) {
+    if (cell.type === TerrainType.Bomb && cell.offsetX === 0 && cell.offsetY === 0 && !this.isInAir) {
       cell.deltaX = 0;
       cell.deltaY = 0;
     }
