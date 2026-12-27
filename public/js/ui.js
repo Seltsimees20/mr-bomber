@@ -133,7 +133,7 @@ export class UI {
    */
   welcome(room) {
     const { settings, audio } = this;
-    const { online } = this.game;
+    const { online, installer } = this.game;
     const name = $('username');
     const say = (text, state) => {
       $('username-state').textContent = text;
@@ -153,6 +153,9 @@ export class UI {
     network();
     addEventListener('online', network);
     addEventListener('offline', network);
+    installer.changed = () => { $('install').hidden = !installer.offer; };
+    installer.changed();
+    $('install').addEventListener('click', () => installer.install());
     if (navigator.onLine === false) $('play-offline').focus();
     else if (!matchMedia('(pointer: coarse)').matches) name.select();
 
@@ -160,6 +163,7 @@ export class UI {
       let asked = false;
       const enter = (withOthers) => {
         this.nameChanged = null;
+        installer.changed = () => {}; // the main menu looks for itself
         removeEventListener('online', network);
         removeEventListener('offline', network);
         resolve(withOthers);
@@ -355,6 +359,7 @@ export class UI {
 
   syncMenu(menu) {
     // Menus and buttons share these: opening the drawer from the title, for example.
+    if ($('menu').children.length !== menu.items.length) this.renderMenu(menu);
     const state = `${menu.selected}|${menu.items.map((item) => item.label()).join('|')}`;
     this.when('menuState', state, () => {
       [...$('menu').children].forEach((button, i) => {

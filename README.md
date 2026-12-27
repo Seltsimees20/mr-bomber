@@ -33,6 +33,7 @@ This is a browser version of the Windows game [rinrab/mr-bomber](https://github.
 | Talk to each other | | **Mic**, or hold `V`, in an online room |
 | Choose the microphone | | **Sound → Microphone** |
 | Play without internet | | **Play offline** on the first screen |
+| Have it as an app | | **Install as an app** on the first screen or in the main menu |
 
 The old ways still work. Start flags go behind a `#` in the address, for example `https://mr-bomber.pages.dev/#-d --god -l 3`. The keys `F1` to `F5` have to be switched on once in **Commands**, because browsers use them too.
 
@@ -50,7 +51,13 @@ The original used `Ctrl` and `Shift` on both sides. In a browser `Ctrl`+`W` clos
 
 The game asks for a username when it opens, and remembers it for the next time. **Play** goes online with it.
 
-**Play offline** is right below. It needs no username and no internet, and the game then connects to nothing. The browser saves the whole game, music included, the first time you open the page. After that it opens without internet too, from the same address. To have it as an app, use **Install** in the address bar (Chrome, Edge) or **File → Add to Dock** (Safari on a Mac). If you want to go online later, use **Online → Go online**.
+**Play offline** is right below. It needs no username and no internet, and the game then connects to nothing. The browser saves the whole game, music included, the first time you open the page. After that it opens without internet too, from the same address. If you want to go online later, use **Online → Go online**.
+
+### Install as an app
+
+In Chrome and Edge there is an **Install as an app** button on the first screen and in the main menu. The game then has its own icon and window, works without internet, and still gets every new version by itself when there is internet.
+
+The button is there only while the browser offers to install the game: not in the app itself, not on a computer that already has it, and on the first visit Chrome may wait about half a minute. **Install** in the address bar does the same. In Safari use **File → Add to Dock** on a Mac, or **Share → Add to Home Screen** on an iPhone or iPad.
 
 ## Play online
 

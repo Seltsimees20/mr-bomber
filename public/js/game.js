@@ -31,8 +31,12 @@ const NAMES = [
 class Menu {
   constructor(game, items) {
     this.game = game;
-    this.items = items; // { label: () => text, enter: () => {}, step?: (by) => {} }
+    this.all = items; // { label: () => text, enter: () => {}, step?: (by) => {}, isThere?: () => true }
     this.selected = 0;
+  }
+
+  get items() {
+    return this.all.filter((item) => item.isThere?.() ?? true);
   }
 
   select(index) {
@@ -50,6 +54,7 @@ class Menu {
   update() {
     const { input } = this.game;
     const count = this.items.length;
+    this.selected = Math.min(this.selected, count - 1);
     const step = this.items[this.selected].step;
     if (input.is('up')) this.select((this.selected + count - 1) % count);
     else if (input.is('down')) this.select((this.selected + 1) % count);
@@ -120,6 +125,11 @@ export class TitleScreen extends RoundScreen {
       this.teamItem(),
       { label: () => 'Commands', enter: () => game.onPanel('commands') },
       { label: () => 'Controls', enter: () => game.onPanel('controls') },
+      {
+        label: () => 'Install as an app',
+        enter: () => game.installer.install(),
+        isThere: () => Boolean(game.installer?.offer),
+      },
     ]);
     this.startRound();
     game.audio.setSong(MENU_SONG);

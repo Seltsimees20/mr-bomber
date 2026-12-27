@@ -11,6 +11,27 @@ const FRAME = 1000 / 60; // the rules run at 60 frames a second on every screen
 const splash = document.getElementById('splash');
 const splashText = document.getElementById('splash-text');
 
+/** Chrome and Edge offer to install the page as an app. It is null before that, and once it is installed. */
+const installer = {
+  offer: null,
+  changed: () => {},
+  async install() {
+    const { offer } = this;
+    this.set(null); // each one works once
+    // Refused without a click or a key press, from a gamepad for example.
+    await offer?.prompt().catch(() => this.set(offer));
+  },
+  set(offer) {
+    this.offer = offer;
+    this.changed();
+  },
+};
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault(); // there is a button for it
+  installer.set(e);
+});
+addEventListener('appinstalled', () => installer.set(null));
+
 const settings = new Settings();
 const input = new Input(settings);
 const audio = new Audio(settings);
@@ -89,6 +110,7 @@ async function start() {
 
   const game = new Game({ assets, audio, input, settings });
   game.online = new Online(game);
+  game.installer = installer;
   const ui = new UI({ game, assets, audio, input, settings });
   window.mrBomber = { game, input, settings, audio, ui }; // for the tests and the curious
 
